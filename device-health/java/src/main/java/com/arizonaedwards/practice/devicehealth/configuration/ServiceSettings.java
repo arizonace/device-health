@@ -1,6 +1,8 @@
 package com.arizonaedwards.practice.devicehealth.configuration;
 
-public record DeviceHealthServiceSettings(
+import java.time.Instant;
+
+public record ServiceSettings(
   double minimumTemperature,
   double maximumTemperature,
   int postingPeriodSeconds,
@@ -8,7 +10,6 @@ public record DeviceHealthServiceSettings(
   String stationIdentifier,
   int serverPort,
   String logLocation,
-  boolean logSanitizedContent
-) {}
-
-
+  boolean logSanitizedContent,
+  Instant serverStartInstant
+) { }

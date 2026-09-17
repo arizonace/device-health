@@ -7,7 +7,7 @@ import java.util.Optional;
 import com.arizonaedwards.practice.devicehealth.domain.Reading;
 
 public interface ReadingRepository {
-  Optional<Reading> findCurrent(String deviceName);
-  List<Reading> findRange(String deviceName, Instant fromInclusive, Instant toInclusive);
-  Reading record(String deviceName, double temperature, Instant timestamp);
+  Optional<Reading> findCurrent(String deviceName) throws DatabaseOperationException;
+  List<Reading> findRange(String deviceName, Instant fromInclusive, Instant toInclusive) throws DatabaseOperationException;
+  Reading record(String deviceName, double temperature, Instant timestamp) throws DatabaseOperationException;
 }
