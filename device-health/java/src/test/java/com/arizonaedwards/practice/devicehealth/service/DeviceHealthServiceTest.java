@@ -1,10 +1,15 @@
 package com.arizonaedwards.practice.devicehealth.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -12,6 +17,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.Duration;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -20,50 +26,49 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 
 import com.arizonaedwards.practice.devicehealth.configuration.ServiceSettings;
 import com.arizonaedwards.practice.devicehealth.configuration.DeviceHealthSettingsProvider;
-import com.arizonaedwards.practice.devicehealth.domain.DatabaseUnavailableException;
 import com.arizonaedwards.practice.devicehealth.domain.DeviceHealth;
 import com.arizonaedwards.practice.devicehealth.domain.DeviceHealthStatus;
 import com.arizonaedwards.practice.devicehealth.domain.DeviceReading;
+import com.arizonaedwards.practice.devicehealth.domain.DeviceReadings;
 import com.arizonaedwards.practice.devicehealth.domain.Reading;
 import com.arizonaedwards.practice.devicehealth.domain.ServiceHealth;
 import com.arizonaedwards.practice.devicehealth.domain.SimpleStatus;
+import com.arizonaedwards.practice.devicehealth.exception.DatabaseUnavailableException;
 import com.arizonaedwards.practice.devicehealth.persistence.ReadingRepository;
 import com.arizonaedwards.practice.devicehealth.persistence.DatabaseHealthProbe;
 import com.arizonaedwards.practice.devicehealth.persistence.DatabaseOperationException;
 
 public class DeviceHealthServiceTest {
-    static private String NOW_STRING = "2026-09-16T22:33:00Z";
-    static private Instant NOW_INSTANT = Instant.parse(NOW_STRING);
-    static private Long SERVER_UP_TIME = 5L;
-    static private Instant SERVER_STARTED =  NOW_INSTANT.minus(Duration.ofSeconds(SERVER_UP_TIME));
+    private static final String NOW_STRING = "2026-09-16T22:33:00Z";
+    private static final Instant NOW_INSTANT = Instant.parse(NOW_STRING);
+    private static final Long SERVER_UP_TIME = 5L;
+    private static final Instant SERVER_STARTED =  NOW_INSTANT.minus(Duration.ofSeconds(SERVER_UP_TIME));
 
-    static private ServiceSettings TEST_SETTINGS = new ServiceSettings(
+    private static final ServiceSettings TEST_SETTINGS = new ServiceSettings(
         /* minimumTemperature */ 20.0,
         /* maximumTemperature */ 70.0,
         /* postingPeriodSeconds */ 60,
         /* offlineThresholdSeconds */ 180,
         /* stationIdentifier */ "TestStation",
-        /* serverPort */ 8080,
-        /* logLocation */ "~/AzoneLayer/DeviceHealth/server.log",
-        /* logSanitizedContent */ true,
-        /* ServerStartInstant */ SERVER_STARTED
+        /* logSanitizedContent */ true
     );
 
-    static private String DEVICE_NAME = "device-123";    
-    static private double MIN_TEMP = TEST_SETTINGS.minimumTemperature();
-    static private double MAX_TEMP = TEST_SETTINGS.maximumTemperature();
-    static private double LOW_TEMP = TEST_SETTINGS.minimumTemperature() - 1.0;
-    static private double HIGH_TEMP = TEST_SETTINGS.maximumTemperature() + 1.0;
-    static private double MID_TEMP =(TEST_SETTINGS.minimumTemperature() + TEST_SETTINGS.maximumTemperature()) / 2.0;
+    private static final String DEVICE_NAME = "device-123";    
+    private static final double MIN_TEMP = TEST_SETTINGS.minimumTemperature();
+    private static final double MAX_TEMP = TEST_SETTINGS.maximumTemperature();
+    private static final double LOW_TEMP = TEST_SETTINGS.minimumTemperature() - 1.0;
+    private static final double HIGH_TEMP = TEST_SETTINGS.maximumTemperature() + 1.0;
+    private static final double MID_TEMP =(TEST_SETTINGS.minimumTemperature() + TEST_SETTINGS.maximumTemperature()) / 2.0;
 
-    static private Instant RECENT = NOW_INSTANT.minus(Duration.ofSeconds(1L));
-    static private Instant JUST_IN_TIME = NOW_INSTANT.minus(Duration.ofSeconds(TEST_SETTINGS.offlineThresholdSeconds()));
-    static private Instant OUT_OF_TIME = JUST_IN_TIME.minus(Duration.ofSeconds(1L));
-    static private Instant IN_GOOD_TIME = JUST_IN_TIME.plus(Duration.ofSeconds(1L));
-    static private Instant FUTURE = NOW_INSTANT.plus(Duration.ofSeconds(1L));
+    private static final Instant RECENT = NOW_INSTANT.minus(Duration.ofSeconds(1L));
+    private static final Instant JUST_IN_TIME = NOW_INSTANT.minus(Duration.ofSeconds(TEST_SETTINGS.offlineThresholdSeconds()));
+    private static final Instant OUT_OF_TIME = JUST_IN_TIME.minus(Duration.ofSeconds(1L));
+    private static final Instant IN_GOOD_TIME = JUST_IN_TIME.plus(Duration.ofSeconds(1L));
+    private static final Instant FUTURE = NOW_INSTANT.plus(Duration.ofSeconds(1L));
 
     private DeviceHealthSettingsProvider settingsProvider;
     private ReadingRepository dbo;
@@ -80,132 +85,99 @@ public class DeviceHealthServiceTest {
         dbo = mock(ReadingRepository.class);
         databaseProbe = mock(DatabaseHealthProbe.class);
         settingsProvider = mock( DeviceHealthSettingsProvider.class);
-        when(settingsProvider.serverSettings())
-                .thenReturn(TEST_SETTINGS); // Invariant and used by the majority of tests
-        service = new DeviceHealthService(settingsProvider, dbo, databaseProbe, clock);
+        // Invariant and used by the majority of tests
+        when(settingsProvider.serverSettings()).thenReturn(TEST_SETTINGS); 
+        when(settingsProvider.serverStartInstant()).thenReturn(SERVER_STARTED);
+        service = new DeviceHealthServiceImpl(settingsProvider, dbo, databaseProbe, clock);
     }
 
     // === Exception Translation Block ===
 
     @Test 
-    void getDeviceHealthTranslatesException() {
-      try {
-        when(dbo.findCurrent(DEVICE_NAME)).thenThrow(DatabaseOperationException.class);
-      } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-      }
-
-      try {
-        service.getDeviceHealth(DEVICE_NAME);
-      } catch (DatabaseUnavailableException e) {
-        return; // Expected exception seen
-      }
-      fail("Expected DatabaseUnavailableException");
+    void getDeviceHealthTranslatesException() throws DatabaseOperationException {
+      when(dbo.findCurrent(DEVICE_NAME)).thenThrow(DatabaseOperationException.class);
+      assertThrows(DatabaseUnavailableException.class, () -> service.getDeviceHealth(DEVICE_NAME));
     }
 
     @Test 
-    void getDeviceReadingTranslatesException() {
-      try {
-        when(dbo.findCurrent(DEVICE_NAME)).thenThrow(DatabaseOperationException.class);
-      } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-      }
-     
-      try {
-        service.getDeviceReading(DEVICE_NAME);
-      } catch (DatabaseUnavailableException e) {
-        return; // Expected exception seen
-      }
-      fail("Expected DatabaseUnavailableException");
+    void getDeviceReadingTranslatesException() throws DatabaseOperationException {
+      when(dbo.findCurrent(DEVICE_NAME)).thenThrow(DatabaseOperationException.class);
+      assertThrows(DatabaseUnavailableException.class, () -> service.getDeviceReading(DEVICE_NAME));
     }
 
     @Test 
-    void getDeviceReadingRangeTranslatesException() {
-      try {
-        when(dbo.findRange(DEVICE_NAME, SERVER_STARTED, FUTURE)).thenThrow(DatabaseOperationException.class);
-      } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-      }
-
-      try {
-        service.getDeviceReadingRange(DEVICE_NAME, SERVER_STARTED, FUTURE);
-      } catch (DatabaseUnavailableException e) {
-        return; // Expected exception seen
-      }
-      fail("Expected DatabaseUnavailableException");      
+    void getDeviceReadingRangeTranslatesException() throws DatabaseOperationException {
+      when(dbo.findRange(DEVICE_NAME, SERVER_STARTED, FUTURE)).thenThrow(DatabaseOperationException.class);
+      assertThrows(DatabaseUnavailableException.class, () -> service.getDeviceReadingRange(DEVICE_NAME, SERVER_STARTED, FUTURE));
     }
 
     @Test 
-    void recordDeviceReadingTranslatesException() {
-        try {
-          when(dbo.record(DEVICE_NAME, HIGH_TEMP, NOW_INSTANT)).thenThrow(DatabaseOperationException.class);
-        } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-        }        
-
-      try {
-        service.recordReading(DEVICE_NAME, HIGH_TEMP);
-      } catch (DatabaseUnavailableException e) {
-        return; // Expected exception seen
-      }
-      fail("Expected DatabaseUnavailableException");      
+    void recordDeviceReadingTranslatesException() throws DatabaseOperationException {
+      when(dbo.record(DEVICE_NAME, HIGH_TEMP, NOW_INSTANT)).thenThrow(DatabaseOperationException.class);
+      assertThrows(DatabaseUnavailableException.class, () -> service.recordReading(DEVICE_NAME, HIGH_TEMP));
     }
 
     // === End of Exception Translation Block ===    
 
     @Test
-    void returnsReadingWhenFound() {
+    void returnsReadingWhenFound() throws DatabaseOperationException, DatabaseUnavailableException {
         Reading reading = new Reading(MID_TEMP, NOW_INSTANT);
+        when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.of(reading));
+        Optional<DeviceReading> actual = service.getDeviceReading(DEVICE_NAME);
+        DeviceReading expected = new DeviceReading(DEVICE_NAME, reading);
+        assertEquals(expected, actual.get());
+    } 
 
-        try {
-          when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.of(reading));
-        } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");          
-        }      
+    @Test
+    void returnsEmptyWhenReadingNotFound() throws DatabaseOperationException, DatabaseUnavailableException {
+        when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.empty());
+        Optional<DeviceReading> actual = service.getDeviceReading(DEVICE_NAME);
+        assertTrue(actual.isEmpty());
+    } 
+    
+    @Test
+    void returnsReadingListWhenFound() throws DatabaseOperationException, DatabaseUnavailableException {
+        ArrayList<Reading> readings = new ArrayList<>();
+        readings.add(new Reading(MID_TEMP, NOW_INSTANT.minus(Duration.ofSeconds(300))));
+        readings.add(new Reading(MID_TEMP, NOW_INSTANT.minus(Duration.ofSeconds(240))));
+        readings.add(new Reading(MID_TEMP, NOW_INSTANT.minus(Duration.ofSeconds(180))));
+        readings.add(new Reading(MID_TEMP, NOW_INSTANT.minus(Duration.ofSeconds(120))));
+        readings.add(new Reading(MID_TEMP, NOW_INSTANT.minus(Duration.ofSeconds(60))));
+        readings.add(new Reading(MID_TEMP, NOW_INSTANT));
 
-        try {
-          doNothing().when(databaseProbe).check();
-        } catch (DatabaseUnavailableException e) {
-          fail("No exception should be thrown for successful check.");
-        }
-        ServiceHealth actual = service.getServiceHealth();
-        ServiceHealth expected = prepareServiceHealth(SimpleStatus.UP);
+        when(dbo.findRange(DEVICE_NAME, SERVER_STARTED, FUTURE)).thenReturn(readings);
+        DeviceReadings actual = service.getDeviceReadingRange(DEVICE_NAME, SERVER_STARTED, FUTURE);
+        DeviceReadings expected = new DeviceReadings(DEVICE_NAME, SERVER_STARTED, FUTURE, readings);
+        assertEquals(expected, actual);
+    } 
+    
+@Test
+    void returnsEmptyListWhenReadingsNotFound() throws DatabaseOperationException, DatabaseUnavailableException {
+        when(dbo.findRange(DEVICE_NAME, SERVER_STARTED, FUTURE)).thenReturn(new ArrayList<>());
+        DeviceReadings actual = service.getDeviceReadingRange(DEVICE_NAME, SERVER_STARTED, FUTURE);
+        DeviceReadings expected = new DeviceReadings(DEVICE_NAME, SERVER_STARTED, FUTURE, new ArrayList<Reading>());
         assertEquals(expected, actual);
     }     
 
-
+    @Test
+    void returnsUnknownWhenReadingNotFound() throws DatabaseOperationException, DatabaseUnavailableException {
+        when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.empty());
+        DeviceHealth actual = service.getDeviceHealth(DEVICE_NAME);
+        assertEquals(DeviceHealthStatus.UNKNOWN, actual.status());
+    } 
+    
     @ParameterizedTest(name = "[{index}] {2}")
     @MethodSource("readingTimeCases")
     void reportsExpectedHealthForReadingTime(
             Instant readingTimestamp,
             DeviceHealthStatus expectedStatus,
-            String description) {
+            String description) throws DatabaseOperationException, DatabaseUnavailableException {
 
         Reading reading = new Reading(MID_TEMP, readingTimestamp);
+        when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.of(reading));
 
-        try {
-          when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.of(reading));
-        } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-        }
-
-        DeviceHealth actual;
-        try {
-          actual = service.getDeviceHealth(DEVICE_NAME);
-        } catch (DatabaseUnavailableException e) {
-          e.printStackTrace();
-          fail("Service should handle unexpected exception.");
-          return;
-        }
-        DeviceHealth expected =
-                new DeviceHealth(DEVICE_NAME, expectedStatus, reading);
-
+        DeviceHealth actual = service.getDeviceHealth(DEVICE_NAME);
+        DeviceHealth expected = new DeviceHealth(DEVICE_NAME, expectedStatus, reading);
         assertEquals(expected, actual, description);
     }
 
@@ -232,28 +204,14 @@ public class DeviceHealthServiceTest {
             Instant readingTimestamp,
             double readingTemperature,
             DeviceHealthStatus expectedStatus,
-            String description) {
+            String description) throws DatabaseOperationException, DatabaseUnavailableException {
 
         Reading reading = new Reading(readingTemperature, readingTimestamp);
 
-        try {
-          when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.of(reading));
-        } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-        }
+        when(dbo.findCurrent(DEVICE_NAME)).thenReturn(Optional.of(reading));
 
-        DeviceHealth actual;
-        try {
-          actual = service.getDeviceHealth(DEVICE_NAME);
-        } catch (DatabaseUnavailableException e) {
-          e.printStackTrace();
-          fail("Service should handle unexpected exception.");
-          return;
-        }
-        DeviceHealth expected =
-                new DeviceHealth(DEVICE_NAME, expectedStatus, reading);
-
+        DeviceHealth actual= service.getDeviceHealth(DEVICE_NAME);
+        DeviceHealth expected = new DeviceHealth(DEVICE_NAME, expectedStatus, reading);
         assertEquals(expected, actual, description);
     }
 
@@ -283,24 +241,22 @@ public class DeviceHealthServiceTest {
     }
 
     @Test
-    void savesToDatabaseOnRecord() {
+    void savesToDatabaseOnRecord() throws DatabaseOperationException, DatabaseUnavailableException {
         Reading reading = new Reading(HIGH_TEMP, NOW_INSTANT);
 
-        try {
-          when(dbo.record(DEVICE_NAME, HIGH_TEMP, NOW_INSTANT)).thenReturn(reading);
-        } catch (DatabaseOperationException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown in mock prep.");
-        }        
+        when(dbo.record(anyString(), anyDouble(), any(Instant.class))).thenReturn(reading);
 
-        DeviceReading actual;
-        try {
-          actual = service.recordReading(DEVICE_NAME, HIGH_TEMP);
-        } catch (DatabaseUnavailableException e) {
-          e.printStackTrace();
-          fail("Service should handle unexpected exception.");
-          return;
-        }
+        DeviceReading actual = service.recordReading(DEVICE_NAME, HIGH_TEMP);
+
+        ArgumentCaptor<String> deviceNameCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Double> temperatureCaptor = ArgumentCaptor.forClass(Double.class);
+        ArgumentCaptor<Instant> timestampCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        verify(dbo).record(deviceNameCaptor.capture(), temperatureCaptor.capture(), timestampCaptor.capture());
+
+        assertEquals(DEVICE_NAME, deviceNameCaptor.getValue());
+        assertEquals(HIGH_TEMP, temperatureCaptor.getValue());
+        assertEquals(NOW_INSTANT, timestampCaptor.getValue());
         DeviceReading expected = new DeviceReading(DEVICE_NAME, reading);
         assertEquals(expected, actual);
     }     
@@ -318,26 +274,16 @@ public class DeviceHealthServiceTest {
     }
 
     @Test
-    void reportsUpWhenDatabaseIsReachable() {
-        try {
-          doNothing().when(databaseProbe).check();
-        } catch (DatabaseUnavailableException e) {
-          e.printStackTrace();
-          fail("No exception should be thrown for successful check.");
-        }
+    void reportsUpWhenDatabaseIsReachable() throws DatabaseUnavailableException {
+        doNothing().when(databaseProbe).check();
         ServiceHealth actual = service.getServiceHealth();
         ServiceHealth expected = prepareServiceHealth(SimpleStatus.UP);
         assertEquals(expected, actual);
     }     
 
     @Test
-    void reportsDownWhenDatabaseIsUnreachable() {
-        try {
-          doThrow(DatabaseUnavailableException.class).when(databaseProbe).check();
-        } catch (DatabaseUnavailableException e) {
-          e.printStackTrace();
-          fail("Service should handle exception.");
-        }
+    void reportsDownWhenDatabaseIsUnreachable() throws DatabaseUnavailableException {
+        doThrow(DatabaseUnavailableException.class).when(databaseProbe).check();
         ServiceHealth actual = service.getServiceHealth();
         ServiceHealth expected = prepareServiceHealth(SimpleStatus.DOWN);
         assertEquals(expected, actual);

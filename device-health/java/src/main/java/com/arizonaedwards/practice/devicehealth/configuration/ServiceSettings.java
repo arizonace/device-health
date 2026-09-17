@@ -1,15 +1,10 @@
 package com.arizonaedwards.practice.devicehealth.configuration;
 
-import java.time.Instant;
-
 public record ServiceSettings(
-  double minimumTemperature,
-  double maximumTemperature,
-  int postingPeriodSeconds,
-  int offlineThresholdSeconds,
+  Double minimumTemperature,
+  Double maximumTemperature,
+  Integer postingPeriodSeconds,
+  Integer offlineThresholdSeconds,
   String stationIdentifier,
-  int serverPort,
-  String logLocation,
-  boolean logSanitizedContent,
-  Instant serverStartInstant
+  Boolean logSanitizedContent
 ) { }
