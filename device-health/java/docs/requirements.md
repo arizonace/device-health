@@ -171,6 +171,52 @@ Database available: return `200 OK`.
 
 Database unavailable: return `503 Service Unavailable` with the same document shape, `status: "DOWN"`, and `database: "DOWN"`. Do not include database credentials, host details, SQL text, or exception text.
 
+### 5.6 Manual `curl` smoke checks
+
+With the service running locally on its default port, set a base URL and a valid test device name. `-i` includes the HTTP status and response headers in the output.
+
+```bash
+export BASE_URL="http://localhost:8080"
+export DEVICE_NAME="smoke-test-01"
+```
+
+Check service health. Expect `200 OK` and a service document with `status: "UP"` when PostgreSQL is available:
+
+```bash
+curl -i "$BASE_URL/health"
+```
+
+Post a reading. Expect `201 Created`; copy the returned `timestamp` if you want a narrow range query.
+
+```bash
+curl -i \
+  -X POST "$BASE_URL/devices/$DEVICE_NAME/readings" \
+  -H "Content-Type: application/json" \
+  --data '{"temperature":42.5}'
+```
+
+Retrieve the device's resulting health and its current reading. Expect `200 OK` for each:
+
+```bash
+curl -i "$BASE_URL/devices/$DEVICE_NAME/health"
+curl -i "$BASE_URL/devices/$DEVICE_NAME/reading"
+```
+
+Retrieve readings in an inclusive range. Replace the values with timestamps that enclose the posted reading. `--data-urlencode` safely encodes the ISO-8601 values as query parameters.
+
+```bash
+curl -i --get "$BASE_URL/devices/$DEVICE_NAME/readings" \
+  --data-urlencode "from=2026-01-01T00:00:00.000Z" \
+  --data-urlencode "to=2027-01-01T00:00:00.000Z"
+```
+
+These two checks exercise the intentional no-reading behavior: health is `200 OK` with `UNKNOWN`, while a current-reading request is `404 Not Found`.
+
+```bash
+curl -i "$BASE_URL/devices/never-posted-01/health"
+curl -i "$BASE_URL/devices/never-posted-01/reading"
+```
+
 ## 6. Error contract
 
 All ordinary endpoint failures return this non-empty error envelope:

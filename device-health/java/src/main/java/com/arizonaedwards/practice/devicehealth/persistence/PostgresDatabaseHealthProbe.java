@@ -1,5 +1,7 @@
 package com.arizonaedwards.practice.devicehealth.persistence;
 
+import javax.sql.DataSource;
+
 import org.springframework.stereotype.Component;
 
 import com.arizonaedwards.practice.devicehealth.exception.DatabaseUnavailableException;
@@ -7,10 +9,19 @@ import com.arizonaedwards.practice.devicehealth.exception.DatabaseUnavailableExc
 @Component 
 public class PostgresDatabaseHealthProbe implements DatabaseHealthProbe {
 
-  @Override
-  public void check() throws DatabaseUnavailableException {
-    // TODO Auto-generated method stub
-    throw new UnsupportedOperationException("Unimplemented method 'check'");
+  private DataSource dataSource;
+
+  public PostgresDatabaseHealthProbe(DataSource dataSource) {
+    this.dataSource = dataSource;
   }
 
+  @Override
+  public void check() throws DatabaseUnavailableException {
+    try {
+      dataSource.getConnection().nativeSQL("select 1;");
+
+    } catch (Exception e) {
+      throw new DatabaseUnavailableException();
+    }
+  }
 }

@@ -6,11 +6,13 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Instant;
+
+
 import org.springframework.stereotype.Component;
 
 @Component 
 public class DeviceHealthSettingsProviderImpl implements DeviceHealthSettingsProvider {
-  private static final String DEFAULT_CONF_PATH = "~/.config/AzoneLayer/Practice/DeviceHealth/devicehealth.conf";
+  private static final String DEFAULT_CONF_PATH = "~/.config/azonelayer/Practice/DeviceHealth/devicehealth.conf";
   
   private static final ServiceSettings DEFAULT_SETTINGS = new ServiceSettings(
       /* minimumTemperature */ 0.0,
@@ -34,7 +36,7 @@ public class DeviceHealthSettingsProviderImpl implements DeviceHealthSettingsPro
   private Path confPath;
   private ServiceSettings configuredSettings = EMPTY_SETTINGS;
   private FileTime confLastLoadModifyTime = null;  
-  private ServiceSettings currentSettings = DEFAULT_SETTINGS;
+  private volatile ServiceSettings currentSettings = DEFAULT_SETTINGS;
 
   public DeviceHealthSettingsProviderImpl(Clock clock) {
     this.serverStartInstant = Instant.now(clock);
@@ -48,6 +50,7 @@ public class DeviceHealthSettingsProviderImpl implements DeviceHealthSettingsPro
     return currentSettings;
   }
 
+
   @Override
   public Instant serverStartInstant() {
     return this.serverStartInstant;
@@ -59,7 +62,7 @@ public class DeviceHealthSettingsProviderImpl implements DeviceHealthSettingsPro
     return newValue != null ? newValue : defaultValue;
   }
 
-  private ServiceSettings caolesceSettings(ServiceSettings newSettings, ServiceSettings defaultSettings) {
+  private ServiceSettings coalesceSettings(ServiceSettings newSettings, ServiceSettings defaultSettings) {
       return new ServiceSettings(
         coalesceSetting(newSettings.minimumTemperature(), defaultSettings.minimumTemperature()),
         coalesceSetting(newSettings.maximumTemperature(), defaultSettings.maximumTemperature()),
@@ -137,15 +140,28 @@ public class DeviceHealthSettingsProviderImpl implements DeviceHealthSettingsPro
           logSanitizedContent = null;
         }
 
-        configuredSettings = new ServiceSettings(
+
+        ServiceSettings newSettings = new ServiceSettings(
             minimumTemperature,
             maximumTemperature,
             postingPeriodSeconds,
             offlineThresholdSeconds,
             stationIdentifier,
             logSanitizedContent);
-        currentSettings = caolesceSettings(configuredSettings, DEFAULT_SETTINGS);
+         if (validateConfiguration(newSettings)) {
+           configuredSettings = newSettings;
+           currentSettings = coalesceSettings(configuredSettings, DEFAULT_SETTINGS);
+         }
       }
+    }
+
+    private boolean validateConfiguration(ServiceSettings newSettings) {
+      ServiceSettings effectiveSettings = coalesceSettings(newSettings, DEFAULT_SETTINGS);
+      if (effectiveSettings.minimumTemperature() > effectiveSettings.maximumTemperature()) { return false;}
+      if (effectiveSettings.offlineThresholdSeconds() < 60 || effectiveSettings.offlineThresholdSeconds() > 3600) { return false;}
+      if (effectiveSettings.postingPeriodSeconds() < 10 || effectiveSettings.postingPeriodSeconds() > 3600) { return false;}
+      if (effectiveSettings.stationIdentifier().isEmpty() || effectiveSettings.stationIdentifier().isBlank()) {return false;}
+      return true;
     }
 }  
 
