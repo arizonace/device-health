@@ -4,7 +4,7 @@ namespace DeviceHealth.Domain;
 
 public sealed class DeviceName
 {
-  private static readonly Regex reName = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
+  private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
 
   public string Name {get; }
 
@@ -16,14 +16,15 @@ public sealed class DeviceName
 
   public static bool IsValidName(string name)
   {
-    return reName.IsMatch(name);
+    if (name == null) { throw new ArgumentNullException(nameof(name));}
+    return NamePattern.IsMatch(name);
   }
 
   private static void ValidateName(string name)
   {
     if (!IsValidName(name))
     {
-      throw new ArgumentException("Invalid DeviceName name \"{name}\".");
+      throw new ArgumentException( "Invalid DeviceName name", nameof(name));
     }
   }
 }

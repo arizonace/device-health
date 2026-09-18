@@ -2,44 +2,50 @@ namespace DeviceHealth.Domain.Tests;
 
 public class HealthThresholdTests
 {
-  
+  [Fact]
+  public void Constructor_SetsValidArgs()
+  {
+    HealthThresholds testObject = new HealthThresholds(0.0, 1.0, 3600);
+    Assert.Equal(0.0, testObject.MinimumTemperature);
+    Assert.Equal(1.0, testObject.MaximumTemperature);
+    Assert.Equal(3600, testObject.OfflineThresholdSeconds);
+  }  
+
   [Theory]
-  [InlineData(0.0, 100.0, 300, 60, true)]           // valid: Reasonable defaults.
-  [InlineData(0.0, 0.0, 10, 10, true)]              // valid: Temperatures equal, minimum time thresholds
-  [InlineData(-200.0, 50000.0, 10, 10, true)]       // valid: Minimum and maximum temperature, minimum time thresholds
-  [InlineData(-200.0, 50000.0, 7200, 3600, true)]   // valid: Minimum and maximum temperature, maximum time thresholds
-  [InlineData(-200.1, 50000.0, 7200, 3600, false)]  // invalid: Below minimum temperature
-  [InlineData(-200.0, 50000.1, 7200, 3600, false)]  // invalid: Above maximum temperature
-  [InlineData(-200.0, 50000.0, 7201, 3600, false)]  // invalid: Above maximum offline threshold
-  [InlineData(-200.0, 50000.0, 7200, 3601, false)]  // invalid: Above maximum posting interval
-  [InlineData(-200.0, 50000.0, 9, 10, false)]       // invalid: Below minimum offline threshold
-  [InlineData(-200.0, 50000.0, 10, 9, false)]       // invalid: Below minimum posting interval
-  [InlineData(-200.1, 50000.1, 9, 9, false)]        // invalid: All arguments invalid
-  [InlineData(50.0, 40.0, 10, 10, false)]           // invalid: Minimum and maximum inverted
-  [InlineData(50.0, 40.0, 9, 9, false)]             // invalid: Minimum and maximum inverted, time thresholds too low
-  [InlineData(double.NaN, 100.0, 300, 60, false)]   // invalid: Non finite minimum temperature.
-  [InlineData(0.0, double.NaN, 300, 60, false)]     // invalid: Non finite maximum temperature.
-  [InlineData(double.NaN, double.NaN, 300, 60, false)]         // invalid: Non finite both temperatures.
-  [InlineData(double.PositiveInfinity, 100.0, 300, 60, false)] // invalid: Positive infinity minimum temperature.
-  [InlineData(0.0, double.NegativeInfinity, 300, 60, false)]   // invalid: Negative infinity maximum temperature.
- 
-  public void Constructor_ValidatesParameterCombinations(
+  [InlineData(0.0, 1.0, 3600)]    // valid: Ascending temperature, positive time threshold.
+  [InlineData(0.0, 0.0, 1)]       // valid: Borderline. Temperatures equal, minimum time threshold.
+  [InlineData(-1.0, -1.0, 1)]     // valid: Borderline. Negative temperatures equal, minimum time threshold.
+  public void Constructor_AcceptsValidParameters(
         double minimumTemperature,
         double maximumTemperature,
-        int offlineThresholdSeconds,
-        int postingIntervalSeconds,
-        bool expectedValid)
+        int offlineThresholdSeconds)
   {
-    if (expectedValid)
-    {
       var ex = Record.Exception(() => new HealthThresholds(
-          minimumTemperature, maximumTemperature, offlineThresholdSeconds, postingIntervalSeconds));
-      Assert.Null(ex);      
-    }
-    else
-    {
-      Assert.Throws<ArgumentException>(() => new HealthThresholds(
-        minimumTemperature, maximumTemperature, offlineThresholdSeconds, postingIntervalSeconds)); 
-    }    
+          minimumTemperature, maximumTemperature, offlineThresholdSeconds));
+      Assert.Null(ex);         
+  }
+
+  [Theory]
+  [InlineData(0.0, 1.0, 0)]                        // invalid: Non-positive offline threshold
+  [InlineData(0.0, 1.0, -1)]                       // invalid: Non-positive offline threshold
+  [InlineData(50.0, 40.0, 3600)]                   // invalid: Minimum and maximum inverted.
+  [InlineData(50.0, 40.0, -1)]                     // invalid: Minimum and maximum inverted and negative time threshold.
+  [InlineData(double.NaN, 1.0, 3600)]              // invalid: Non-number minimum temperature.
+  [InlineData(0.0, double.NaN, 3600)]              // invalid: Non-number maximum temperature.
+  [InlineData(double.NaN, double.NaN, 3600)]       // invalid: Non-number both temperatures.
+  [InlineData(double.NaN, double.NaN, 0)]          // invalid: Non-number both temperatures, and non-positive time threshold.
+  [InlineData(double.PositiveInfinity, 1.0, 3600)] // invalid: Positive infinity minimum temperature.
+  [InlineData(double.NegativeInfinity, 1.0, 3600)] // invalid: Negative infinity minimum temperature.
+  [InlineData(0.0, double.PositiveInfinity, 3600)]   // invalid: Positive infinity maximum temperature.
+  [InlineData(0.0, double.NegativeInfinity, 3600)]   // invalid: Negative infinity maximum temperature.
+  [InlineData(double.NegativeInfinity, double.PositiveInfinity, 3600)]   // invalid: Ascending infinities.
+  [InlineData(double.PositiveInfinity, double.NegativeInfinity, 3600)]   // invalid: Inverted infinities.
+  public void Constructor_ThrowsArgumentException_forInvalidParameterCombinations(
+        double minimumTemperature,
+        double maximumTemperature,
+        int offlineThresholdSeconds)
+  {
+    Assert.Throws<ArgumentException>(() => new HealthThresholds(
+      minimumTemperature, maximumTemperature, offlineThresholdSeconds)); 
   }
 }

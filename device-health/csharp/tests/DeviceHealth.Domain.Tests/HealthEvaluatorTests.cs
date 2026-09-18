@@ -2,34 +2,26 @@ namespace DeviceHealth.Domain.Tests;
 
 public class HealthEvaluatorTests
 {
-
-  [Fact]
-  public void Constructor_must_throw_for_null_clock()
+  public static IEnumerable<object[]> NullAndNonNullReadings()
   {
-    Assert.Throws<ArgumentNullException>(() => new HealthEvaluator(null!));
+     yield return new object[] { null! };
+     yield return new object[] { DomainTestObjects.GOOD_READING };
+  }
+
+  [Theory]
+  [MemberData(nameof(NullAndNonNullReadings))]
+  public void EvaluateHealthStatus_ThrowsNullArgumentExceptionForNullThresholds(Reading reading)
+  {
+    HealthEvaluator testObject = new HealthEvaluator();
+    Assert.Throws<ArgumentNullException>(() => testObject.EvaluateHealthStatus(reading, null!, DomainTestObjects.NOW));
   }
 
   [Fact]
-  public void GetHealthStatus_ThrowsNullArgumentExceptionForNullThreshold()
+  public void EvaluateHealthStatus_ReturnsUnknown_ForNullReading()
   {
-    HealthEvaluator testObject = new HealthEvaluator(DomainTestObjects.TIME_PROVIDER);
-    Assert.Throws<ArgumentNullException>(() => testObject.GetHealthStatus(DomainTestObjects.GOOD_READING, null!));
-  }
-
-  [Fact]
-  public void GetHealthStatus_ReturnsUnknown_ForNullReadingWithNullThreshold()
-  {
-    HealthEvaluator testObject = new HealthEvaluator(DomainTestObjects.TIME_PROVIDER);
-    HealthStatus actual = testObject.GetHealthStatus(null, null!);
-    Assert.Equal(HealthStatus.UNKNOWN, actual);
-  }
-
-  [Fact]
-  public void GetHealthStatus_ReturnsUnknown_ForNullReading()
-  {
-    HealthEvaluator testObject = new HealthEvaluator(DomainTestObjects.TIME_PROVIDER);
-    HealthStatus actual = testObject.GetHealthStatus(null, DomainTestObjects.HEALTH_THRESHOLDS);
-    Assert.Equal(HealthStatus.UNKNOWN, actual);    
+    HealthEvaluator testObject = new HealthEvaluator();
+    HealthStatus actual = testObject.EvaluateHealthStatus(null, DomainTestObjects.HEALTH_THRESHOLDS, DomainTestObjects.NOW);
+    Assert.Equal(HealthStatus.Unknown, actual);    
   }
 
   [Theory]
@@ -38,25 +30,15 @@ public class HealthEvaluatorTests
   [InlineData(DomainTestObjects.MID_TEMP)]
   [InlineData(DomainTestObjects.MAX_TEMP)]
   [InlineData(DomainTestObjects.HIGH_TEMP)]
-  public void GetHealthStatus_ReturnsOffline_ForOutOfDateReadingRegardlessOfTemp(double temperature)
+  public void EvaluateHealthStatus_ReturnsOffline_ForOutOfDateReadingRegardlessOfTemp(double temperature)
   {
-    HealthEvaluator testObject = new HealthEvaluator(DomainTestObjects.TIME_PROVIDER);
+    HealthEvaluator testObject = new HealthEvaluator();
     Reading outOfDateReading = new Reading(0, DomainTestObjects.DEVICE_NAME, temperature, DomainTestObjects.OUT_OF_TIME);
-    HealthStatus actual = testObject.GetHealthStatus(outOfDateReading, DomainTestObjects.HEALTH_THRESHOLDS);
-    Assert.Equal(HealthStatus.OFFLINE, actual);    
+    HealthStatus actual = testObject.EvaluateHealthStatus(outOfDateReading, DomainTestObjects.HEALTH_THRESHOLDS, DomainTestObjects.NOW);
+    Assert.Equal(HealthStatus.Offline, actual);    
   }
 
-  [Theory]
-  [MemberData(nameof(TimestampHealthyCases))]
-  public void GetHealthStatus_ReturnsOffline_ForOutOfDatHealthyReadings(DateTimeOffset timestamp, bool inTime)
-  {
-    HealthEvaluator testObject = new HealthEvaluator(DomainTestObjects.TIME_PROVIDER);
-    Reading testReading = new Reading(0, DomainTestObjects.DEVICE_NAME, DomainTestObjects.MID_TEMP, timestamp);
-    HealthStatus actual = testObject.GetHealthStatus(testReading, DomainTestObjects.HEALTH_THRESHOLDS);
-    Assert.Equal(inTime ? HealthStatus.HEALTHY : HealthStatus.OFFLINE, actual);
-  }
-
-  public static IEnumerable<object[]> TimestampHealthyCases()
+  public static IEnumerable<object[]> TimestampCases()
   {
      yield return new object[] { DomainTestObjects.OUT_OF_TIME, false };
      yield return new object[] { DomainTestObjects.JUST_IN_TIME, true };
@@ -65,5 +47,28 @@ public class HealthEvaluatorTests
      yield return new object[] { DomainTestObjects.NOW, true };
      yield return new object[] { DomainTestObjects.IN_A_SECOND, true };
   }
-  
+
+  [Theory]
+  [MemberData(nameof(TimestampCases))]
+  public void EvaluateHealthStatus_ReturnsOffline_ForOutOfDateHealthyReadings(DateTimeOffset timestamp, bool inTime)
+  {
+    HealthEvaluator testObject = new HealthEvaluator();
+    Reading testReading = new Reading(0, DomainTestObjects.DEVICE_NAME, DomainTestObjects.MID_TEMP, timestamp);
+    HealthStatus actual = testObject.EvaluateHealthStatus(testReading, DomainTestObjects.HEALTH_THRESHOLDS, DomainTestObjects.NOW);
+    Assert.Equal(inTime ? HealthStatus.Healthy : HealthStatus.Offline, actual);
+  } 
+
+  [Theory]
+  [InlineData(DomainTestObjects.LOW_TEMP,  HealthStatus.Unhealthy)]
+  [InlineData(DomainTestObjects.MIN_TEMP,  HealthStatus.Healthy)]
+  [InlineData(DomainTestObjects.MID_TEMP,  HealthStatus.Healthy)]
+  [InlineData(DomainTestObjects.MAX_TEMP,  HealthStatus.Healthy)]
+  [InlineData(DomainTestObjects.HIGH_TEMP, HealthStatus.Unhealthy)]
+  public void EvaluateHealthStatus_ReturnsTemperatureHealth_ForRecentReadings(double temperature, HealthStatus expectedStatus)
+  {
+    HealthEvaluator testObject = new HealthEvaluator();
+    Reading outOfDateReading = new Reading(0, DomainTestObjects.DEVICE_NAME, temperature, DomainTestObjects.NOW);
+    HealthStatus actual = testObject.EvaluateHealthStatus(outOfDateReading, DomainTestObjects.HEALTH_THRESHOLDS, DomainTestObjects.NOW);
+    Assert.Equal(expectedStatus, actual);    
+  } 
 }

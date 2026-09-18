@@ -26,7 +26,7 @@ public class ReadingTests
   {
     DateTimeOffset timestamp = DateTimeOffset.Now;
     Reading actual = new Reading(TEST_ID, TEST_DEVICE_NAME, TEST_TEMPERATURE, timestamp);
-    Assert.Equal(TEST_DEVICE_NAME, actual.Name);
+    Assert.Equal(TEST_DEVICE_NAME, actual.DeviceName);
     Assert.Equal(TEST_TEMPERATURE, actual.Temperature);
     Assert.Equal(timestamp, actual.Timestamp);
   }

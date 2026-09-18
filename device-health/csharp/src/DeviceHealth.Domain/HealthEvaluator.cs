@@ -2,19 +2,12 @@ namespace DeviceHealth.Domain;
 
 public class HealthEvaluator
 {
-  private TimeProvider clock;
-
-  public HealthEvaluator(TimeProvider timeProvider)
+  public HealthStatus EvaluateHealthStatus(Reading? reading, HealthThresholds thresholds, DateTimeOffset evaluationTimestamp)
   {
-    clock = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
-  }
-
-  public HealthStatus GetHealthStatus(Reading? reading, HealthThresholds thresholds)
-  {
-    if (reading == null) { return HealthStatus.UNKNOWN; }
-    if (thresholds == null) { throw new ArgumentNullException(nameof(thresholds)); }
-    TimeSpan age = clock.GetUtcNow() - reading.Timestamp;
-    if (age > thresholds.OfflineThreshold) { return HealthStatus.OFFLINE; }
-    return thresholds.isHealthyTemperature(reading.Temperature) ? HealthStatus.HEALTHY : HealthStatus.UNHEALTHY;
+    if (thresholds == null) { throw new ArgumentNullException(nameof(thresholds)); }    
+    if (reading == null) { return HealthStatus.Unknown; }
+    TimeSpan age = evaluationTimestamp - reading.Timestamp;
+    if (age > thresholds.OfflineThreshold) { return HealthStatus.Offline; }
+    return thresholds.IsHealthyTemperature(reading.Temperature) ? HealthStatus.Healthy : HealthStatus.Unhealthy;
   }
 }

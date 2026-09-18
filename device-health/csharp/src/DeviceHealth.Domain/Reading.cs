@@ -3,7 +3,7 @@ namespace DeviceHealth.Domain;
 public sealed class Reading
 {
   public long ReadingId {get;}
-  public DeviceName Name {get;}
+  public DeviceName DeviceName {get;}
 
   public double Temperature {get;}
 
@@ -15,7 +15,7 @@ public sealed class Reading
     if (!double.IsFinite(temperature)) { throw new ArgumentException("Temperature must be finite.", nameof(temperature)); }
     if (timestamp == default) { throw new ArgumentException("Timestamp must be set.", nameof(timestamp)); }
     ReadingId = Id;
-    Name = deviceName;
+    DeviceName = deviceName;
     Temperature = temperature;
     Timestamp = timestamp;
   }
