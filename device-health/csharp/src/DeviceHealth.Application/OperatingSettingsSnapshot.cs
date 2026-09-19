@@ -7,10 +7,13 @@ namespace DeviceHealth.Application;
 // this final authority on settings.
 public sealed record OperatingSettingsSnapshot : IHealthThresholds
 {
-  public double MinimumTemperature {get;}
-  public double MaximumTemperature {get;}
-  public int OfflineThresholdSeconds {get;}  
-  public TimeSpan OfflineThreshold {get;}
+  private readonly HealthThresholds healthThresholds;
+
+  public double MinimumTemperature => healthThresholds.MinimumTemperature;
+  public double MaximumTemperature => healthThresholds.MaximumTemperature;
+  public int OfflineThresholdSeconds => healthThresholds.OfflineThresholdSeconds;
+  public TimeSpan OfflineThreshold => healthThresholds.OfflineThreshold;
+  public HealthThresholds InnerHealthThresholds => healthThresholds;
   public int PostingPeriodSeconds {get;}
   public string StationIdentifier {get;}
   public bool LogSanitizedContent {get;}
@@ -23,24 +26,14 @@ public sealed record OperatingSettingsSnapshot : IHealthThresholds
     string stationIdentifier, 
     bool logSanitizedContent)
   {
+    healthThresholds = new HealthThresholds(minimumTemperature, maximumTemperature, offlineThresholdSeconds);
     List<string> problems = new List<string>();
-    if (!double.IsFinite(minimumTemperature)) { problems.Add("MinimumTemperature must be a valid number."); }
-    if (!double.IsFinite(maximumTemperature)) { problems.Add("MaximumTemperature must be a valid number."); }
-    if (double.IsFinite(minimumTemperature) && double.IsFinite(maximumTemperature) && minimumTemperature > maximumTemperature)
-    {
-      problems.Add("MinimumTemperature must not be greather than MaximumTemperature.");
-    }
-    if (offlineThresholdSeconds <= 0) { problems.Add("OfflineThresholdSeconds must be positive."); }
     if (postingPeriodSeconds <= 0) { problems.Add("PostingPeriodSeconds must be positive."); }
     if (string.IsNullOrWhiteSpace(stationIdentifier)) { problems.Add("StationIdentifier must have content."); }
     if (problems.Count > 0)
     {
       throw new ArgumentException(string.Join(" ", problems));
     }
-    MinimumTemperature = minimumTemperature;
-    MaximumTemperature = maximumTemperature;
-    OfflineThresholdSeconds = offlineThresholdSeconds;
-    OfflineThreshold = TimeSpan.FromSeconds(offlineThresholdSeconds);
     PostingPeriodSeconds = postingPeriodSeconds;
     StationIdentifier = stationIdentifier;
     LogSanitizedContent = logSanitizedContent;

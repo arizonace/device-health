@@ -1,7 +1,6 @@
 namespace DeviceHealth.Application;
 
-interface ILiveSettingsProvider
+public interface ILiveSettingsProvider
 {
   OperatingSettingsSnapshot GetCurrent();
 }
-
