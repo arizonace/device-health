@@ -2,7 +2,7 @@ namespace DeviceHealth.Domain;
 
 public class HealthEvaluator
 {
-  public HealthStatus EvaluateHealthStatus(Reading? reading, HealthThresholds thresholds, DateTimeOffset evaluationTimestamp)
+  public HealthStatus EvaluateHealthStatus(Reading? reading, IHealthThresholds thresholds, DateTimeOffset evaluationTimestamp)
   {
     if (thresholds == null) { throw new ArgumentNullException(nameof(thresholds)); }    
     if (reading == null) { return HealthStatus.Unknown; }

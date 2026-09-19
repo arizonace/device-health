@@ -9,7 +9,7 @@ public class DeviceNameTests
   public void Constructor_SetsName()
   {
     var obj = new DeviceName("hello");
-    Assert.Equal("hello", obj.Name);
+    Assert.Equal("hello", obj.Value);
   }
 
   [Fact]
@@ -24,9 +24,8 @@ public class DeviceNameTests
   public void Constructor_Accepts_ValidNames_(string validName)
   {
     DeviceName testObject = new DeviceName(validName);
-    Assert.Equal(validName, testObject.Name);
+    Assert.Equal(validName, testObject.Value);
   }
-
 
   [Theory]
   [InlineData("")]

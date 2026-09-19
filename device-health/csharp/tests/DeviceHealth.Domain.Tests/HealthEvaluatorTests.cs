@@ -27,7 +27,7 @@ public class HealthEvaluatorTests
   [Theory]
   [InlineData(DomainTestObjects.LOW_TEMP)]
   [InlineData(DomainTestObjects.MIN_TEMP)]
-  [InlineData(DomainTestObjects.MID_TEMP)]
+  [InlineData(DomainTestObjects.GOOD_TEMP)]
   [InlineData(DomainTestObjects.MAX_TEMP)]
   [InlineData(DomainTestObjects.HIGH_TEMP)]
   public void EvaluateHealthStatus_ReturnsOffline_ForOutOfDateReadingRegardlessOfTemp(double temperature)
@@ -53,7 +53,7 @@ public class HealthEvaluatorTests
   public void EvaluateHealthStatus_ReturnsOffline_ForOutOfDateHealthyReadings(DateTimeOffset timestamp, bool inTime)
   {
     HealthEvaluator testObject = new HealthEvaluator();
-    Reading testReading = new Reading(0, DomainTestObjects.DEVICE_NAME, DomainTestObjects.MID_TEMP, timestamp);
+    Reading testReading = new Reading(0, DomainTestObjects.DEVICE_NAME, DomainTestObjects.GOOD_TEMP, timestamp);
     HealthStatus actual = testObject.EvaluateHealthStatus(testReading, DomainTestObjects.HEALTH_THRESHOLDS, DomainTestObjects.NOW);
     Assert.Equal(inTime ? HealthStatus.Healthy : HealthStatus.Offline, actual);
   } 
@@ -61,7 +61,7 @@ public class HealthEvaluatorTests
   [Theory]
   [InlineData(DomainTestObjects.LOW_TEMP,  HealthStatus.Unhealthy)]
   [InlineData(DomainTestObjects.MIN_TEMP,  HealthStatus.Healthy)]
-  [InlineData(DomainTestObjects.MID_TEMP,  HealthStatus.Healthy)]
+  [InlineData(DomainTestObjects.GOOD_TEMP,  HealthStatus.Healthy)]
   [InlineData(DomainTestObjects.MAX_TEMP,  HealthStatus.Healthy)]
   [InlineData(DomainTestObjects.HIGH_TEMP, HealthStatus.Unhealthy)]
   public void EvaluateHealthStatus_ReturnsTemperatureHealth_ForRecentReadings(double temperature, HealthStatus expectedStatus)

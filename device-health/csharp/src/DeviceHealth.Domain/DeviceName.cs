@@ -2,29 +2,28 @@ using System.Text.RegularExpressions;
 
 namespace DeviceHealth.Domain;
 
-public sealed class DeviceName
+public sealed record DeviceName
 {
-  private static readonly Regex NamePattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
+    private static readonly Regex NamePattern =
+        new(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z",
+            RegexOptions.CultureInvariant);
 
-  public string Name {get; }
+    public string Value { get; }
 
-  public DeviceName(string name)
-  {
-    ValidateName(name);
-    Name = name;
-  }
-
-  public static bool IsValidName(string name)
-  {
-    if (name == null) { throw new ArgumentNullException(nameof(name));}
-    return NamePattern.IsMatch(name);
-  }
-
-  private static void ValidateName(string name)
-  {
-    if (!IsValidName(name))
+    public DeviceName(string value)
     {
-      throw new ArgumentException( "Invalid DeviceName name", nameof(name));
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (!NamePattern.IsMatch(value))
+        {
+            throw new ArgumentException(
+                "Device name must contain 1–64 ASCII letters, digits, hyphens, or underscores and begin with a letter or digit.",
+                nameof(value));
+        }
+
+        Value = value;
     }
-  }
+
+    public static bool IsValid(string? value) =>
+        value is not null && NamePattern.IsMatch(value);
 }

@@ -48,4 +48,34 @@ public class HealthThresholdTests
     Assert.Throws<ArgumentException>(() => new HealthThresholds(
       minimumTemperature, maximumTemperature, offlineThresholdSeconds)); 
   }
+
+  [Theory]
+  [InlineData(double.NaN)]
+  [InlineData(double.NegativeInfinity)]
+  [InlineData(double.PositiveInfinity)]
+  public void Constructor_ThrowsArgumentException_ForInvalidTemperatures(double temperature)
+  {
+    Assert.Throws<ArgumentException>(() =>  new HealthThresholds(
+      temperature,
+      DomainTestObjects.MAX_TEMP,
+      DomainTestObjects.OFFLINE_THRESHOLD_SECONDS
+    ));
+    Assert.Throws<ArgumentException>(() =>  new HealthThresholds(
+      DomainTestObjects.MIN_TEMP,
+      temperature,
+      DomainTestObjects.OFFLINE_THRESHOLD_SECONDS
+    ));    
+  }
+  
+  [Theory]
+  [InlineData(0)]
+  [InlineData(-1)]
+  public void Constructor_ThrowsArgumentException_ForNonPositiveOfflineThreshold(int threshold)
+  {
+    Assert.Throws<ArgumentException>(() =>  new HealthThresholds(
+      DomainTestObjects.MIN_TEMP,
+      DomainTestObjects.MAX_TEMP,
+      threshold
+    ));
+  }
 }

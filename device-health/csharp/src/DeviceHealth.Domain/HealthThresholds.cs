@@ -2,14 +2,13 @@ using System.Collections;
 
 namespace DeviceHealth.Domain;
 
-public sealed class HealthThresholds
+public sealed class HealthThresholds : IHealthThresholds
 {
  
   public double MinimumTemperature {get;}
   public double MaximumTemperature {get;}
   public int OfflineThresholdSeconds {get;}
   public TimeSpan OfflineThreshold {get;}
-
 
   public HealthThresholds(double minimumTemperature, double maximumTemperature, int offlineThresholdSeconds)
   {
