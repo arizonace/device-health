@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using DeviceHealth.Application;
 using DeviceHealth.Infrastructure;
 
@@ -6,7 +7,19 @@ namespace DeviceHealth.Infrastructure.Tests;
 
 public class ProfileConfOperatingSettingsTests
 {
-  private const string DEFAULT_CONF_PATH_TEMPLATE = "~/.config/azonelayer/Practice/DeviceHealth/test.conf"; 
+  const int WRITE_CONFIG_DELAY_MILLIS = 100;
+  private static volatile int fileNumber = 1000;
+  private static int NextNumber()
+  {
+    int nextNumber = fileNumber++;
+    return nextNumber;
+  }  
+  private const string DEFAULT_CONF_PATH_TEMPLATE_BASE = "~/.config/azonelayer/Practice/DeviceHealth"; 
+  private static string GetNextConfFilePath()
+  {
+    return Path.Combine(DEFAULT_CONF_PATH_TEMPLATE_BASE, "test" + NextNumber().ToString() + ".conf");
+  }
+
   record LineFormat
   {
     public string Delimiter {get;}
@@ -31,7 +44,7 @@ public class ProfileConfOperatingSettingsTests
       Value = value;
     }
 
-    public string FormatLine(string delimiter = "=", string before = "", string after = "")
+    public string FormatLine(string delimiter, string before, string after)
     {
       return before + Key + delimiter + Value + after;
     }
@@ -124,27 +137,6 @@ public class ProfileConfOperatingSettingsTests
     StationIdValue,
     LogContentValue);
 
-  class ConfigCollection {
-    
-  }
-
-  class OperatingConfig
-  {
-    private readonly ConfigSpec minimumTemperature = MinTempConfig;
-    private readonly ConfigSpec maximumTemperature = MaxTempConfig;
-    private readonly ConfigSpec offlineThresholdSeconds = OfflineThresholdConfig;
-    private readonly ConfigSpec postingPeriodSeconds = PostingPeriodConfig;
-    private readonly ConfigSpec stationIdentifier = StationIdConfig;
-    private readonly ConfigSpec logSanitizedContent = LogContentConfig;
-
-    public ConfigSpec MyMinimumTemperature => minimumTemperature;
-    public ConfigSpec MyMaximumTemperature => maximumTemperature;
-    public ConfigSpec MyOfflineThresholdSeconds => OfflineThresholdConfig;
-    public ConfigSpec MyPostingPeriodSeconds => postingPeriodSeconds;
-    public ConfigSpec MyStationIdentifier => stationIdentifier;
-    public ConfigSpec MyLogSanitizedContent => logSanitizedContent;
-  }
-
 
   private static readonly ConfigSpec[] AllConfig = [
     MinTempConfig, 
@@ -154,50 +146,8 @@ public class ProfileConfOperatingSettingsTests
     StationIdConfig,
     LogContentConfig];
 
-  private static readonly ConfigSpec[] RequiredConfig = [
-    MinTempConfig, 
-    MaxTempConfig, 
-    OfflineThresholdConfig, 
-    PostingPeriodConfig, 
-    StationIdConfig];
-
-  private static readonly ConfigSpec[] MissingPostingPeriod = [
-    MinTempConfig, 
-    MaxTempConfig, 
-    OfflineThresholdConfig, 
-    StationIdConfig,
-    LogContentConfig];
-
-  private static readonly ConfigSpec[] ExtraPostingPeriod = [
-    MinTempConfig, 
-    MaxTempConfig, 
-    OfflineThresholdConfig, 
-    PostingPeriodConfig, 
-    StationIdConfig,
-    LogContentConfig,
-    PostingPeriodConfig];
-
-  private const string valid_temperature_minimum = "temperature_minimum=30";
-  private const string valid_temperature_maximum = "temperature_minimum=30";
-  private const string valid_posting_period_seconds = "temperature_minimum=30";
-  private const string valid_offline_threshold_seconds= "temperature_minimum=30";
-  private const string valid_station_identifier = "temperature_minimum=30";
-  private const string valid_log_sanitized_content = "temperature_minimum=30";
-
-
-  private const string validConfiguration = 
-"""
-temperature_minimum=30
-temperature_maximum=50
-posting_period_seconds=60
-offline_threshold_seconds=180
-station_identifier=test-station
-log_sanitized_content=false
-""";
-
-
   [Fact]
-  public void InternalPathConstructor_IsVisibleAndDoesNotThrow()
+  public void InternalPathConstructor_DoesNotThrowForMissingFile()
   {
     new ProfileConfOperatingSettings("NoSuchFile.conf");
   }
@@ -233,12 +183,160 @@ log_sanitized_content=false
   [Fact]
   public void Constructor_Loads_ValidConfig()
   {
-    WriteConfig(GetBaseConfig());
-    ProfileConfOperatingSettings testObject = new(DEFAULT_CONF_PATH_TEMPLATE);
+    string path = WriteConfig(GetBaseConfig());
+    ProfileConfOperatingSettings testObject = new(path);
     OperatingSettingsSnapshot actual = testObject.GetCurrent();
     Assert.Equal(SnapshotValue, actual);
   }
 
+  [Fact]
+  public void Constructor_Loads_SpacesAroundEqualsAndLeadingAndTrailingSpaces()
+  {
+    string path = WriteConfig(GetBaseConfig(new LineFormat(" = ", " ", " ")));
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+  }
+
+[Fact]
+  public void MissingLogSanitizedContent_DefaultsToFalse()
+  {
+    HashSet<string> skipKeys = ["log_sanitized_content"];
+    string path = WriteConfig(GetBaseConfig(skipKeys));
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.False(actual.LogSanitizedContent);
+  }
+
+  [Fact]
+  public void MissingPostingPeriod_DoesNotLoad()
+  {
+    HashSet<string> skipKeys = ["posting_period_seconds"];
+    string path = WriteConfig(GetBaseConfig(skipKeys));
+    ProfileConfOperatingSettings testObject = new(path);
+    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
+    Assert.Contains("No configuration file was loaded.", ex.Message);
+  }
+
+  [Fact]
+  public void ExtraPostingPeriod_DoesNotLoad()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    config.Add(new FormattedConfigItem(PostingPeriodConfig.Key, PostingPeriodConfig.Value, cleanLines));
+    string path = WriteConfig(config);
+    ProfileConfOperatingSettings testObject = new(path);
+    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
+    Assert.Contains("No configuration file was loaded.", ex.Message);
+  }
+
+  [Fact]
+  public void UnrecognizedKey_DoesNotLoad()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    config.Add(new FormattedConfigItem("alarm_temperature", "1000.0", cleanLines));
+    string path = WriteConfig(config);
+    ProfileConfOperatingSettings testObject = new(path);
+    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
+    Assert.Contains("No configuration file was loaded.", ex.Message);
+  }
+
+  [Fact]
+  public void DecimalInt_DoesNotLoad()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    config.Where((f) => f.Key == OfflineThresholdConfig.Key).First().Value = OfflineThresholdConfig.Value + ".0";
+    string path = WriteConfig(config);
+    ProfileConfOperatingSettings testObject = new(path);
+    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
+    Assert.Contains("No configuration file was loaded.", ex.Message);
+  }
+
+  [Fact]
+  public void DecimalDecimal_DoesLoad()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    config.Where((f) => f.Key == MinTempConfig.Key).First().Value = MinTempConfig.Value + ".0";
+    string path = WriteConfig(config);
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+  }
+
+  [Fact]
+  public void ModifiedFile_Reloads()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    string path = WriteConfig(config);
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+
+    // Change the max and min temperature
+    double newMinTemp = SnapshotValue.MinimumTemperature - 1.0;
+    double newMaxTemp = SnapshotValue.MaximumTemperature + 1.0;
+    config.Where((f) => f.Key == MinTempConfig.Key).First().Value = newMinTemp.ToString();
+    config.Where((f) => f.Key == MaxTempConfig.Key).First().Value = newMaxTemp.ToString();
+    Thread.Sleep(WRITE_CONFIG_DELAY_MILLIS);
+    WriteConfig(config, path);
+    Thread.Sleep(WRITE_CONFIG_DELAY_MILLIS);
+    actual = testObject.GetCurrent();
+    Assert.Equal(newMinTemp, actual.MinimumTemperature);
+    Assert.Equal(newMaxTemp, actual.MaximumTemperature);
+  }
+
+[Fact]
+  public void InvalidFile_DoesNotReload()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    string path = WriteConfig(config);
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+
+    // Swap the max and min temperature
+    config.Where((f) => f.Key == MinTempConfig.Key).First().Value = MaxTempConfig.Value;
+    config.Where((f) => f.Key == MaxTempConfig.Key).First().Value = MinTempConfig.Value;
+    Thread.Sleep(WRITE_CONFIG_DELAY_MILLIS);
+    WriteConfig(config, path);
+    Thread.Sleep(WRITE_CONFIG_DELAY_MILLIS);
+    actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+  }
+
+[Fact]
+  public void ReloadedFileWithoutLog_UpdatesToFalse()
+  {
+    string path = WriteConfig(GetBaseConfig());
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+    Assert.True(actual.LogSanitizedContent);
+
+    // Remove log_sanitized_content and write the file again.
+    HashSet<string> skipKeys = ["log_sanitized_content"];
+    Thread.Sleep(WRITE_CONFIG_DELAY_MILLIS);
+    WriteConfig(GetBaseConfig(skipKeys), path);
+    Thread.Sleep(WRITE_CONFIG_DELAY_MILLIS);
+    actual = testObject.GetCurrent();
+    Assert.False(actual.LogSanitizedContent);
+  }
+
+  [Fact]
+  public void Constructor_Loads_Comments()
+  {
+    List<FormattedConfigItem> config = GetBaseConfig();
+    config.First().CommentsBefore.Add(new NonConfigLine("# DeviceHealth configuration file"));
+    config.Find((f) => f.Key == MinTempConfig.Key)!.CommentsBefore.Add(new NonConfigLine(" ; This must not be more than the maximum"));
+    config.Find((f) => f.Key == MaxTempConfig.Key)!.CommentsAfter.Add(new NonConfigLine(" ")); // Whitespace only line
+    config.Find((f) => f.Key == StationIdConfig.Key)!.CommentsBefore.Add(new NonConfigLine("")); // Blank line
+    config.Find((f) => f.Key == StationIdConfig.Key)!.CommentsAfter.Add(new NonConfigLine("#station_identifier=other-station")); // Alternate line
+    config.Last().CommentsAfter.Add(new NonConfigLine(" ")); // Whitespace at end
+    string path = WriteConfig(config);
+
+    ProfileConfOperatingSettings testObject = new(path);
+    OperatingSettingsSnapshot actual = testObject.GetCurrent();
+    Assert.Equal(SnapshotValue, actual);
+  }
 
   // === Select the base group of Formatted Config Lines ===
   private static List<FormattedConfigItem> GetBaseConfig(List<ConfigSpec> specs, LineFormat lineFormat)
@@ -268,17 +366,29 @@ log_sanitized_content=false
   
   // === Write the selected formatted lines to disk ===
 
-  private static void WriteConfig(string[] lines)
+  private static string WriteConfig(string[] lines, string path)
   {
-    File.WriteAllLines(TestExpandTilde(DEFAULT_CONF_PATH_TEMPLATE), lines);
+    File.WriteAllLines(TestExpandTilde(path), lines);
+    return path;
   }
 
-  private static void WriteConfig(List<IConfigFileLine> lines)
+  private static string WriteConfig(string[] lines)
   {
-    WriteConfig(lines.Select((f) => f.GetLine()).ToArray());    
+    string path = TestExpandTilde(GetNextConfFilePath());
+    return WriteConfig(lines, path);
   }
 
-  private static void WriteConfig(List<FormattedConfigItem> configItems)
+  private static string WriteConfig(List<IConfigFileLine> lines, string path)
+  {
+    return WriteConfig(lines.Select((f) => f.GetLine()).ToArray(), path);
+  }
+
+  private static string WriteConfig(List<IConfigFileLine> lines)
+  {
+    return WriteConfig(lines.Select((f) => f.GetLine()).ToArray());    
+  }
+
+  private static List<IConfigFileLine> GetLines(List<FormattedConfigItem> configItems)
   {
     List<IConfigFileLine> lines = [];
     foreach (FormattedConfigItem item in configItems)
@@ -287,8 +397,19 @@ log_sanitized_content=false
       lines.Add(item);
       lines.AddRange(item.CommentsAfter);      
     }
-    WriteConfig(lines);
-  }  
+    return lines;    
+  }
+
+  private static string WriteConfig(List<FormattedConfigItem> configItems)
+  {
+    return WriteConfig(GetLines(configItems));
+  }
+
+  private static string WriteConfig(List<FormattedConfigItem> configItems, string path)
+  {
+    return WriteConfig(GetLines(configItems), path);
+  } 
+
 
 // === Path function ===
 

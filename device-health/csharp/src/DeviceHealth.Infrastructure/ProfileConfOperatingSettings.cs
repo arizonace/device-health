@@ -87,6 +87,7 @@ public class ProfileConfOperatingSettings : ILiveSettingsProvider
     OperatingSettingsData confData = new OperatingSettingsData();
     string parsing = "";
     int lineNumber = 0;
+    bool succeeded = false;
     try
     {
       // Any errors in the file result in aborting the whole read.
@@ -148,8 +149,8 @@ public class ProfileConfOperatingSettings : ILiveSettingsProvider
 
         if (lastGoodSettings == null || lastGoodSettings != newSettings)
         {          
-          lastGoodSettings = newSettings;          
-          Console.WriteLine("===DIAG=== Updated Settings.");
+          lastGoodSettings = newSettings;
+          succeeded = true;        
         }
       }
       else
@@ -163,12 +164,15 @@ public class ProfileConfOperatingSettings : ILiveSettingsProvider
     } 
     finally
     {
-      string message = "===DIAG=== On line number: " + lineNumber.ToString();
-      if (parsing.Length > 0)
+      if (!succeeded) 
       {
-        message += ", while parsing: " + parsing;
+        string message = "===DIAG=== On line number: " + lineNumber.ToString();
+        if (parsing.Length > 0)
+        {
+          message += ", while parsing: " + parsing;
+        }
+        Console.WriteLine(message);
       }
-      Console.WriteLine(message);
     }
   }
 
@@ -179,7 +183,6 @@ public class ProfileConfOperatingSettings : ILiveSettingsProvider
           string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
           path = path == "~" ? home : Path.Combine(home, path[2..]);
       }
-      Console.WriteLine("===DIAG=== Expanded Conf Path Is: " + path);
       return path;
   }  
 }

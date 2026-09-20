@@ -69,8 +69,10 @@ required keys invalidate that file revision. Boolean values are true or false,
 case-insensitively.
 
 Minimum and maximum must be finite values and minimum must not exceed maximum.
-Posting and offline values are positive finite numbers of seconds. The station identifier is
-nonblank. A valid new revision atomically replaces the settings snapshot.
+Posting and offline values are positive whole seconds: base-10 integer values
+greater than zero. Fractional, zero, negative, non-numeric, and overflow values
+are invalid. The station identifier is nonblank. A valid new revision atomically
+replaces the settings snapshot.
 Invalid values retain the last known-good snapshot. The provider records the
 invalid revision's UTC modification timestamp and retries it only after the
 timestamp changes. A valid change, including log_sanitized_content, takes

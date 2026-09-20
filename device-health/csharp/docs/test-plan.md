@@ -56,6 +56,8 @@ order.
 - Range lookup passes both inclusive bounds and returns the repository result.
 - Reversed range bounds are rejected before querying.
 - A missing initial settings snapshot produces configuration unavailable.
+- Settings parsing accepts positive whole-second posting and offline values and
+  rejects fractional, zero, negative, non-numeric, and overflow values.
 - Repository connectivity failures translate to database unavailable.
 - Unexpected failures are retained as internal failures for the central API
   exception handler to map safely.
