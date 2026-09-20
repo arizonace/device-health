@@ -1,4 +1,4 @@
-namespace DeviceHealth.Application;
+namespace DeviceHealth.Infrastructure;
 
 // This class contain an incomplete collection of source values that can be merged with 
 // defaults and other sources to form a complete authorative snapshot.
@@ -13,7 +13,7 @@ public class OperatingSettingsData
 
   public bool? LogSanitizedContent {get; set;}  
 
-  public bool Quorum()
+  public bool HasAllRequiredFields()
   {
     return MinimumTemperature != null 
         && MaximumTemperature != null
@@ -21,11 +21,6 @@ public class OperatingSettingsData
         && PostingPeriodSeconds != null
         && StationIdentifier != null;    
   }
-  public bool Bingo()
-  {
-    return LogSanitizedContent != null && Quorum();
-  }
-
   public string GetMissingRequiredFields()
   {
     List<string> missing = new List<string>();

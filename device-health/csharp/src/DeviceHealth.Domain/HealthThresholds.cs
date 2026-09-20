@@ -2,13 +2,12 @@ using System.Collections;
 
 namespace DeviceHealth.Domain;
 
-public sealed class HealthThresholds : IHealthThresholds
+public sealed record HealthThresholds : IHealthThresholds
 {
  
   public double MinimumTemperature {get;}
   public double MaximumTemperature {get;}
   public int OfflineThresholdSeconds {get;}
-  public TimeSpan OfflineThreshold {get;}
 
   public HealthThresholds(double minimumTemperature, double maximumTemperature, int offlineThresholdSeconds)
   {
@@ -20,7 +19,6 @@ public sealed class HealthThresholds : IHealthThresholds
     MinimumTemperature = minimumTemperature;
     MaximumTemperature = maximumTemperature;
     OfflineThresholdSeconds = offlineThresholdSeconds;
-    OfflineThreshold = TimeSpan.FromSeconds(offlineThresholdSeconds);
   }
 
   // Public Utitlity functions as this class is also the authority on allowable configured and accepted values.

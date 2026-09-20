@@ -12,8 +12,7 @@ public sealed record OperatingSettingsSnapshot : IHealthThresholds
   public double MinimumTemperature => healthThresholds.MinimumTemperature;
   public double MaximumTemperature => healthThresholds.MaximumTemperature;
   public int OfflineThresholdSeconds => healthThresholds.OfflineThresholdSeconds;
-  public TimeSpan OfflineThreshold => healthThresholds.OfflineThreshold;
-  public HealthThresholds InnerHealthThresholds => healthThresholds;
+
   public int PostingPeriodSeconds {get;}
   public string StationIdentifier {get;}
   public bool LogSanitizedContent {get;}

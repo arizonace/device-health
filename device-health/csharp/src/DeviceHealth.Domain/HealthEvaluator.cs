@@ -7,7 +7,7 @@ public class HealthEvaluator
     if (thresholds == null) { throw new ArgumentNullException(nameof(thresholds)); }    
     if (reading == null) { return HealthStatus.Unknown; }
     TimeSpan age = evaluationTimestamp - reading.Timestamp;
-    if (age > thresholds.OfflineThreshold) { return HealthStatus.Offline; }
+    if (age > thresholds.GetOfflineThreshold()) { return HealthStatus.Offline; }
     return thresholds.IsHealthyTemperature(reading.Temperature) ? HealthStatus.Healthy : HealthStatus.Unhealthy;
   }
 }
