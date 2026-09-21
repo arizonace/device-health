@@ -31,9 +31,8 @@ public class ReadingEntityConfiguration : IEntityTypeConfiguration<ReadingEntity
             .HasColumnName("value")
             .IsRequired();
 
-        builder.HasIndex(r => new { r.DeviceName, r.Timestamp })
-            .IsUnique()
-            .HasDatabaseName("uq_csharp_readings_device_name_timestamp");
+        builder.HasAlternateKey(r => new { r.DeviceName, r.Timestamp })
+            .HasName("uq_csharp_readings_device_name_timestamp");
 
         builder.HasIndex(r => new { r.DeviceName, r.ReadingId })
             .HasDatabaseName("idx_csharp_readings_device_name_reading_id_desc")
