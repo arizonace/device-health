@@ -5,8 +5,7 @@ namespace DeviceHealth.Infrastructure.Persistence;
 
 public class ReadingsDatabaseFixture : IAsyncLifetime
 {
-    public DeviceHealthDbContext Context { get; private set; } = null!;
-    public string ConnectionString { get; private set; } = null!;
+   public string ConnectionString { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
@@ -14,23 +13,20 @@ public class ReadingsDatabaseFixture : IAsyncLifetime
             .AddEnvironmentVariables()
             .Build();
 
-        var connectionString = configuration.GetConnectionString("DeviceHealthTest")
+        ConnectionString = configuration.GetConnectionString("DeviceHealthTest")
             ?? throw new InvalidOperationException(
                 "Set ConnectionStrings__DeviceHealthTest before running these tests.");
 
         var optionsBuilder = new DbContextOptionsBuilder<DeviceHealthDbContext>();
-        optionsBuilder.UseNpgsql(connectionString);
+        optionsBuilder.UseNpgsql(ConnectionString);
 
-        Context = new DeviceHealthDbContext(optionsBuilder.Options);
+        await using var context = new DeviceHealthDbContext(optionsBuilder.Options);
 
-        await Context.Database.EnsureDeletedAsync();
-        await Context.Database.MigrateAsync();
+        await context.Database.EnsureDeletedAsync();
+        await context.Database.MigrateAsync();
     }
 
-    public async Task DisposeAsync()
-    {
-        await Context.DisposeAsync();
-    }
+    public Task DisposeAsync() => Task.CompletedTask;
 }
 
 [CollectionDefinition("ReadingsDatabase")]

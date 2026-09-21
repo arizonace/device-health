@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace DeviceHealth.Infrastructure.Persistence;
 
@@ -15,7 +16,7 @@ public class ReadingsSchemaTests
     [Fact]
     public async Task ReadingIdColumn_IsIdentityAlways()
     {
-        var connection = _fixture.Context.Database.GetDbConnection();
+        await using var connection = new NpgsqlConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
@@ -33,13 +34,13 @@ public class ReadingsSchemaTests
     [Fact]
     public async Task ReadingIdSequence_StartsAtOrAbove1000000()
     {
-        var connection = _fixture.Context.Database.GetDbConnection();
+        await using var connection = new NpgsqlConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
         command.CommandText = @"
-            SELECT start_value FROM pg_sequences
-            WHERE sequencename = pg_get_serial_sequence('csharp_readings', 'reading_id')";
+          SELECT start_value FROM pg_sequences
+          WHERE schemaname || '.' || sequencename = pg_get_serial_sequence('csharp_readings', 'reading_id')";
 
         var startValue = (long)(await command.ExecuteScalarAsync())!;
         Assert.True(startValue >= 1_000_000);
@@ -48,7 +49,7 @@ public class ReadingsSchemaTests
     [Fact]
     public async Task DeviceNameFormatCheckConstraint_Exists()
     {
-        var connection = _fixture.Context.Database.GetDbConnection();
+        await using var connection = new NpgsqlConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
@@ -64,7 +65,7 @@ public class ReadingsSchemaTests
     [Fact]
     public async Task UniqueConstraint_OnDeviceNameAndTimestamp_Exists()
     {
-        var connection = _fixture.Context.Database.GetDbConnection();
+        await using var connection = new NpgsqlConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
@@ -80,7 +81,7 @@ public class ReadingsSchemaTests
     [Fact]
     public async Task DescendingIndex_OnDeviceNameAndReadingId_Exists()
     {
-        var connection = _fixture.Context.Database.GetDbConnection();
+        await using var connection = new NpgsqlConnection(_fixture.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
@@ -91,6 +92,5 @@ public class ReadingsSchemaTests
         var indexDef = (string?)await command.ExecuteScalarAsync();
         Assert.NotNull(indexDef);
         Assert.Contains("DESC", indexDef);
-        //Console.WriteLine("===TEST=== DescendingIndex_OnDeviceNameAndReadingId_Exists succeeded.");
     }
 }

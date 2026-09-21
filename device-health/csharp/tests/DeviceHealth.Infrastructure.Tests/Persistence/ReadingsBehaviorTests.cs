@@ -8,7 +8,7 @@ namespace DeviceHealth.Infrastructure.Persistence;
 public class ReadingsBehaviorTests : IAsyncLifetime
 {
     private readonly ReadingsDatabaseFixture _fixture;
-    
+    private DeviceHealthDbContext _context = null!;
     private IDbContextTransaction _transaction = null!;
 
     public ReadingsBehaviorTests(ReadingsDatabaseFixture fixture)
@@ -18,25 +18,54 @@ public class ReadingsBehaviorTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _transaction = await _fixture.Context.Database.BeginTransactionAsync();
+        var optionsBuilder = new DbContextOptionsBuilder<DeviceHealthDbContext>();
+        optionsBuilder.UseNpgsql(_fixture.ConnectionString);
+
+        _context = new DeviceHealthDbContext(optionsBuilder.Options);
+        _transaction = await _context.Database.BeginTransactionAsync();
     }
 
     public async Task DisposeAsync()
     {
         await _transaction.RollbackAsync();
+        await _context.DisposeAsync();
     }
 
-    [Fact]
-    public async Task InvalidDeviceNameFormat_ViolatesCheckConstraint()
+    [Theory]
+    [InlineData("has spaces!")]
+    [InlineData("-bad-start")]
+    [InlineData("_bad_start")]  
+    [InlineData("^nice")]  
+    [InlineData("nice$")]  
+    [InlineData("long-name-that-is-sixty-five-characters-which-is-too-much-xxxxxxx")]
+    [InlineData("way-too-long-name-that-exceeds-the-sixty-four-character-limit-xxxxxxxxxxxxxxxxxxxx")]
+    [InlineData("trailingnewline\n")]
+    public async Task InvalidDeviceNameFormat_ViolatesCheckConstraint(string deviceName)
     {
-        _fixture.Context.Readings.Add(new ReadingEntity
+        _context.Readings.Add(new ReadingEntity
         {
-            DeviceName = "has spaces!",
+            DeviceName = deviceName,
             Timestamp = DateTimeOffset.UtcNow,
             Value = 1.0
         });
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => _fixture.Context.SaveChangesAsync());
+        await Assert.ThrowsAsync<DbUpdateException>(() => _context.SaveChangesAsync());
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.PositiveInfinity)]
+    public async Task InvalidValueFormat_ViolatesCheckConstraint(double value)
+    {
+        _context.Readings.Add(new ReadingEntity
+        {
+            DeviceName = "test-device",
+            Timestamp = DateTimeOffset.UtcNow,
+            Value = value
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => _context.SaveChangesAsync());
     }
 
     [Fact]
@@ -44,11 +73,40 @@ public class ReadingsBehaviorTests : IAsyncLifetime
     {
         var timestamp = DateTimeOffset.UtcNow;
 
-        _fixture.Context.Readings.Add(new ReadingEntity { DeviceName = "sensor-1", Timestamp = timestamp, Value = 1.0 });
-        await _fixture.Context.SaveChangesAsync();
+        _context.Readings.Add(new ReadingEntity { DeviceName = "sensor-1", Timestamp = timestamp, Value = 1.0 });
+        await _context.SaveChangesAsync();
 
-        _fixture.Context.Readings.Add(new ReadingEntity { DeviceName = "sensor-1", Timestamp = timestamp, Value = 2.0 });
+        _context.ChangeTracker.Clear();
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => _fixture.Context.SaveChangesAsync());
+        _context.Readings.Add(new ReadingEntity { DeviceName = "sensor-1", Timestamp = timestamp, Value = 2.0 });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => _context.SaveChangesAsync());
     }
+
+    [Fact]
+    public async Task InsertMinimalReading_GeneratesIdAndTimestamp()
+    {
+        var beforeInsert = DateTimeOffset.UtcNow;
+
+        var reading = new ReadingEntity
+        {
+            DeviceName = "sensor-1",
+            Value = 42.0
+            // Timestamp and ReadingId intentionally omitted — DB-generated
+        };
+
+        _context.Readings.Add(reading);
+        await _context.SaveChangesAsync();
+
+        var afterInsert = DateTimeOffset.UtcNow;
+
+        // Force a round-trip to the database rather than trusting EF's in-memory
+        // materialization of the values it just wrote
+        _context.ChangeTracker.Clear();
+
+        var reloaded = await _context.Readings.SingleAsync(r => r.ReadingId == reading.ReadingId);
+
+        Assert.True(reloaded.ReadingId >= 1_000_000);
+        Assert.InRange(reloaded.Timestamp, beforeInsert, afterInsert);
+    }    
 }
