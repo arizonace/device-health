@@ -21,6 +21,8 @@ coverage/
 !.env.example
 appsettings.Local.json
 appsettings.*.Local.json
+*.local.*
+*.local
 
 # Visual Studio user state
 .vs/
