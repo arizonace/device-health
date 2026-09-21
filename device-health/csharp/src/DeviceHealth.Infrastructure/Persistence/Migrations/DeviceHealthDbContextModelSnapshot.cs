@@ -55,9 +55,8 @@ namespace DeviceHealth.Infrastructure.Persistence.Migrations
                         .IsDescending(false, true)
                         .HasDatabaseName("idx_csharp_readings_device_name_reading_id_desc");
 
-                    b.HasIndex("DeviceName", "Timestamp")
-                        .IsUnique()
-                        .HasDatabaseName("uq_csharp_readings_device_name_timestamp");
+                    b.HasAlternateKey("DeviceName", "Timestamp")
+                        .HasName("uq_csharp_readings_device_name_timestamp");
 
                     b.ToTable("csharp_readings", null, t =>
                         {
