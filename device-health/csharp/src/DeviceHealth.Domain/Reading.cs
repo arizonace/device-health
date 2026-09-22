@@ -1,6 +1,6 @@
 namespace DeviceHealth.Domain;
 
-public sealed class Reading
+public sealed record Reading
 {
   public long ReadingId {get;}
   public DeviceName DeviceName {get;}

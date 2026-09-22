@@ -1,3 +1,4 @@
+using DeviceHealth.Domain;
 using DeviceHealth.Infrastructure.Persistence.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -11,6 +12,8 @@ public class ReadingsBehaviorTests : IAsyncLifetime
     private DeviceHealthDbContext _context = null!;
     private IDbContextTransaction _transaction = null!;
 
+    private DateTimeOffset _transactionStart;
+
     public ReadingsBehaviorTests(ReadingsDatabaseFixture fixture)
     {
         _fixture = fixture;
@@ -22,6 +25,7 @@ public class ReadingsBehaviorTests : IAsyncLifetime
         optionsBuilder.UseNpgsql(_fixture.ConnectionString);
 
         _context = new DeviceHealthDbContext(optionsBuilder.Options);
+        _transactionStart = DateTimeOffset.UtcNow;
         _transaction = await _context.Database.BeginTransactionAsync();
     }
 
@@ -86,7 +90,7 @@ public class ReadingsBehaviorTests : IAsyncLifetime
     [Fact]
     public async Task InsertMinimalReading_GeneratesIdAndTimestamp()
     {
-        var beforeInsert = DateTimeOffset.UtcNow;
+        var beforeInsert = TimedReadingSubmission.TruncateToMilliseconds(_transactionStart);
 
         var reading = new ReadingEntity
         {
@@ -98,7 +102,7 @@ public class ReadingsBehaviorTests : IAsyncLifetime
         _context.Readings.Add(reading);
         await _context.SaveChangesAsync();
 
-        var afterInsert = DateTimeOffset.UtcNow;
+        var afterInsert = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow).AddMilliseconds(1);
 
         // Force a round-trip to the database rather than trusting EF's in-memory
         // materialization of the values it just wrote
@@ -108,5 +112,28 @@ public class ReadingsBehaviorTests : IAsyncLifetime
 
         Assert.True(reloaded.ReadingId >= 1_000_000);
         Assert.InRange(reloaded.Timestamp, beforeInsert, afterInsert);
-    }    
+    }
+
+    [Fact]
+    public async Task InsertWithTimestamp_KeepsTimestamp()
+    {
+        DateTimeOffset readingTimestamp = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        var reading = new ReadingEntity
+        {
+            DeviceName = "sensor-1",
+            Value = 42.0,
+            Timestamp = readingTimestamp
+        };
+
+        _context.Readings.Add(reading);
+        await _context.SaveChangesAsync();
+
+        // Force a round-trip to the database rather than trusting EF's in-memory
+        // materialization of the values it just wrote
+        _context.ChangeTracker.Clear();
+
+        var reloaded = await _context.Readings.SingleAsync(r => r.ReadingId == reading.ReadingId);
+        Assert.Equal(reloaded.Timestamp, readingTimestamp);
+    }   
 }

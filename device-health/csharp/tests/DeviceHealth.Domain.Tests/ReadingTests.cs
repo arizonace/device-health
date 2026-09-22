@@ -30,4 +30,13 @@ public class ReadingTests
     Assert.Equal(TEST_TEMPERATURE, actual.Temperature);
     Assert.Equal(timestamp, actual.Timestamp);
   }
+
+ [Fact]
+  public void Reading_Value_Equality()
+  {
+    DateTimeOffset timestamp = DateTimeOffset.Now;
+    Reading a = new(TEST_ID, TEST_DEVICE_NAME, TEST_TEMPERATURE, timestamp);
+    Reading b = new(TEST_ID, TEST_DEVICE_NAME, TEST_TEMPERATURE, timestamp);   
+    Assert.Equal(a, b);
+  }   
 }

@@ -1,6 +1,6 @@
 namespace DeviceHealth.Domain;
 
-public sealed record class ReadingSubmission
+public record ReadingSubmission
 {
   public DeviceName DeviceName { get; }
   public double Temperature { get; }
