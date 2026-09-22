@@ -50,30 +50,19 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
       new(deviceName, 41.0), 
       new(deviceName, 42.0), 
       new (deviceName, 43.0)];
-    await SaveReadingList(repository, submissions, added);     
+    await SaveReadingList(repository, submissions);     
     Reading? retrieved = await repository.GetCurrentAsync(deviceName);
     Assert.NotNull(retrieved);
     Assert.Equal(43.0, retrieved.Temperature);
-
-     // Cleanup
-    foreach (Reading submission in added)
-    {
-      _context.Remove(new ReadingEntity{
-        ReadingId = submission.ReadingId,
-        DeviceName = submission.DeviceName.Value,
-        Value = submission.Temperature,
-        Timestamp = submission.Timestamp} );
-    }
   }
 
-  private async Task SaveReadingList(PostgreSqlReadingRepository repository, List<ReadingSubmission> submissions, List<Reading> added)
+  private async Task SaveReadingList(PostgreSqlReadingRepository repository, List<ReadingSubmission> submissions)
   {
     foreach (ReadingSubmission submission in submissions)
     {
-      added.Add(await repository.RecordAsync(submission));
+      TimedReadingSubmission timedSubmission = new(submission.DeviceName, submission.Temperature, DateTimeOffset.UtcNow);
+      await repository.RecordAsync(timedSubmission);
       _context.ChangeTracker.Clear();
-      await _transaction.CommitAsync();
-      _transaction = await _context.Database.BeginTransactionAsync();
       await Task.Delay(2); // 2 milliseconds. Database truncates to milliseconds and rejects duplicates.
     }    
   }
