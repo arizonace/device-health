@@ -1,5 +1,6 @@
 using DeviceHealth.Domain;
 using DeviceHealth.Infrastructure.Persistence.Entities;
+using DeviceHealth.Infrastructure.Tests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -56,18 +57,38 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
     Assert.Equal(43.0, retrieved.Temperature);
   }
 
+  public static ReadingEntity CreateEntity(string deviceName, double temperature, DateTimeOffset timestamp)
+  {
+    return new ReadingEntity{
+      DeviceName = deviceName,
+      Value = temperature,
+      Timestamp = timestamp
+    };
+  }
+
+  public static ReadingEntity CreateTimedEntity(ReadingSubmission submission)
+  {
+    return CreateEntity(submission.DeviceName.Value, submission.Temperature, DateTimeOffset.UtcNow);
+  }
+
+  public static ReadingEntity CreateTimedEntity(DeviceName deviceName, TimeAndTemperature details)
+  {
+    return CreateEntity(deviceName.Value, details.Temperature, details.Timestamp);
+  }
+
+
   private async Task SaveReadingList(PostgreSqlReadingRepository repository, List<ReadingSubmission> submissions)
   {
     foreach (ReadingSubmission submission in submissions)
     {
-      TimedReadingSubmission timedSubmission = new(submission.DeviceName, submission.Temperature, DateTimeOffset.UtcNow);
-      await repository.RecordAsync(timedSubmission);
+      _context.Readings.Add(CreateTimedEntity(submission));
+      await _context.SaveChangesAsync();
       _context.ChangeTracker.Clear();
       await Task.Delay(2); // 2 milliseconds. Database truncates to milliseconds and rejects duplicates.
     }    
   }
 
-  sealed record TimeAndTemperature
+  public sealed record TimeAndTemperature
   {
     public DateTimeOffset Timestamp {get;}
     public double Temperature {get;}
@@ -101,9 +122,10 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
   {
     foreach (TimeAndTemperature value in values)
     {
-      await repository.RecordAsync(new TimedReadingSubmission(deviceName, value.Temperature, value.Timestamp));
+      _context.Readings.Add(CreateTimedEntity(deviceName, value));
+    await _context.SaveChangesAsync();
       _context.ChangeTracker.Clear();
-    }    
+    }
   }
 
   [Fact]
@@ -112,17 +134,65 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
      PostgreSqlReadingRepository repository = new(_context);
      DateTimeOffset baseTimestamp = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-10)); // start 10 minutes ago
      List<TimeAndTemperature> sequence = TimeAndTemperature.MakeSequence(baseTimestamp, 40.0, TimeSpan.FromMinutes(1), 1.0, 9);
-     DateTimeOffset fromInclusive = baseTimestamp.AddMinutes(3);
-     DateTimeOffset toInclusive = baseTimestamp.AddMinutes(7);
      await SaveReadingSequence(repository, deviceName, sequence);
 
-     IReadOnlyList<Reading> readings = await repository.GetRangeAsync(deviceName, fromInclusive, toInclusive);
-     Assert.Equal(5, readings.Count);
-     Assert.Equal(43.0, readings[0].Temperature);
-     Assert.Equal(47.0, readings[4].Temperature);
-     // Assert that sequence goes from less than to more than readings and that readings is a proper subset.
-     Assert.True(sequence[0].Temperature < readings[0].Temperature);
-     Assert.True(sequence[^1].Temperature > readings[^1].Temperature);
-     Assert.True(sequence.Count > readings.Count);
+     DateTimeOffset fromInclusive = baseTimestamp.AddMinutes(3);
+     DateTimeOffset toInclusive = baseTimestamp.AddMinutes(7);
+     IReadOnlyList<Reading> actual = await repository.GetRangeAsync(deviceName, fromInclusive, toInclusive);
+
+     Assert.Equal(5, actual.Count);
+     Assert.Equal(43.0, actual[0].Temperature);
+     Assert.Equal(47.0, actual[4].Temperature);
+     // Assert that sequence goes from less than to more than actual and that actual is a proper subset.
+     Assert.True(sequence[0].Temperature < actual[0].Temperature);
+     Assert.True(sequence[^1].Temperature > actual[^1].Temperature);
+     Assert.True(sequence.Count > actual.Count);
   }  
+
+  [Fact]
+  public async Task GetRange_OrderByTimestamp()
+  {
+    PostgreSqlReadingRepository repository = new(_context);
+     // Create a sequence of readings in reverse timestamp order with ascending temperatures
+    DateTimeOffset baseTimestamp = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-1)); // start 1 minutes ago
+    List<TimeAndTemperature> sequence = TimeAndTemperature.MakeSequence(baseTimestamp, 40.0, TimeSpan.FromMinutes(-1), 1.0, 9);
+    await SaveReadingSequence(repository, deviceName, sequence);
+
+    DateTimeOffset fromInclusive = baseTimestamp.AddMinutes(-7);
+    DateTimeOffset toInclusive = baseTimestamp.AddMinutes(-3);
+    IReadOnlyList<Reading> actual = await repository.GetRangeAsync(deviceName, fromInclusive, toInclusive);
+
+    // Assert that actual is a proper subset of sequence.
+    Assert.Equal(5, actual.Count);
+    Assert.True(sequence.Count > actual.Count);
+    Assert.True(sequence[0].Temperature < actual[^1].Temperature);
+    Assert.True(sequence[^1].Temperature > actual[0].Temperature);
+
+    // Assert that the timestamps are in ascending order with descending temperatures.
+    AssertStrictlyMonotonic(actual.Select(t => t.Timestamp).ToList());
+    AssertStrictlyMonotonic(actual.Select(t => t.Temperature).ToList(), SortOrder.DESCENDING);
+  }
+
+  enum SortOrder
+  {
+    ASCENDING,
+    DESCENDING
+  }
+
+  private static void AssertStrictlyMonotonic<T>(IReadOnlyList<T> values, SortOrder direction = SortOrder.ASCENDING ) where T : IComparable<T>
+  {
+    for (int i = 0; i < values.Count - 1; i++)
+    {
+      if (direction == SortOrder.DESCENDING)
+      {
+        Assert.True(values[i].CompareTo(values[i + 1]) > 0,
+            $"Expected descending order but found {values[i]} at index {i} not greater than {values[i + 1]} at index {i + 1}.");  
+      }
+      else
+      {
+        Assert.True(values[i].CompareTo(values[i + 1]) < 0,
+            $"Expected ascending order but found {values[i]} at index {i} not less than {values[i + 1]} at index {i + 1}.");        
+      }
+    }
+  } 
 }

@@ -17,9 +17,6 @@ public class PostgreSqlReadingRepository : IReadingRepository
   public Task<Reading> RecordAsync(ReadingSubmission submission, CancellationToken cancellationToken = default) 
   => SaveAsync(ToEntity(submission), cancellationToken);
 
-  public  Task<Reading> RecordAsync(TimedReadingSubmission submission, CancellationToken cancellationToken = default)
-  => SaveAsync(ToEntity(submission), cancellationToken);
-
   private async Task<Reading> SaveAsync(ReadingEntity entity, CancellationToken cancellationToken)
   {
       context.Readings.Add(entity);
@@ -29,7 +26,7 @@ public class PostgreSqlReadingRepository : IReadingRepository
 
   public async Task<Reading?> GetCurrentAsync(DeviceName deviceName, CancellationToken cancellationToken = default)
   {
-    Task<ReadingEntity?>? readingEntityTask = context.Readings
+    Task<ReadingEntity?> readingEntityTask = context.Readings
       .AsNoTracking()
       .Where(r => r.DeviceName == deviceName.Value)
       .OrderByDescending(r => r.ReadingId)
@@ -40,12 +37,12 @@ public class PostgreSqlReadingRepository : IReadingRepository
 
   public async Task<IReadOnlyList<Reading>> GetRangeAsync(DeviceName deviceName, DateTimeOffset fromInclusive, DateTimeOffset toInclusive, CancellationToken cancellationToken = default)
   {
-    Task<List<ReadingEntity>>? entityListTask = context.Readings
+    Task<List<ReadingEntity>> entityListTask = context.Readings
       .AsNoTracking()
       .Where(r => r.DeviceName == deviceName.Value && r.Timestamp >= fromInclusive  && r.Timestamp <= toInclusive)
-      .OrderBy(r => r.ReadingId)
+      .OrderBy(r => r.Timestamp)
       .ToListAsync(cancellationToken);
-      List<ReadingEntity>? entityList = await entityListTask;
+      List<ReadingEntity> entityList = await entityListTask;
       return [.. entityList.Select(FromEntity)];
   }
 
@@ -54,15 +51,6 @@ public class PostgreSqlReadingRepository : IReadingRepository
     return new ReadingEntity{
       DeviceName = submission.DeviceName.Value,
       Value = submission.Temperature
-    };
-  }
-
-  public static ReadingEntity ToEntity(TimedReadingSubmission submission)
-  {
-    return new ReadingEntity{
-      DeviceName = submission.DeviceName.Value,
-      Value = submission.Temperature,
-      Timestamp = submission.Timestamp
     };
   }
 

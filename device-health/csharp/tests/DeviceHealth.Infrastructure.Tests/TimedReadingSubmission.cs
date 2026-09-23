@@ -1,4 +1,7 @@
-namespace DeviceHealth.Domain;
+using DeviceHealth.Domain;
+using DeviceHealth.Infrastructure.Persistence.Entities;
+
+namespace DeviceHealth.Infrastructure.Tests;
 
 public sealed record TimedReadingSubmission : ReadingSubmission
 {
@@ -15,5 +18,14 @@ public sealed record TimedReadingSubmission : ReadingSubmission
           value.Hour, value.Minute, value.Second,
           value.Millisecond,
           value.Offset);
-  }     
+  }
+  
+  public ReadingEntity ToEntity()
+  {
+    return new ReadingEntity{
+      DeviceName = DeviceName.Value,
+      Value = Temperature,
+      Timestamp = Timestamp
+    };
+  }
 }

@@ -1,5 +1,5 @@
-using DeviceHealth.Domain;
 using DeviceHealth.Infrastructure.Persistence.Entities;
+using DeviceHealth.Infrastructure.Tests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 

@@ -21,14 +21,12 @@ public class ReadingsDatabaseFixture : IAsyncLifetime
         var builder = new NpgsqlConnectionStringBuilder(ConnectionString);
         var databaseName = builder.Database ?? string.Empty;
 
-        if (!databaseName.Contains("test_", StringComparison.OrdinalIgnoreCase)
-            && !databaseName.Contains("_test", StringComparison.OrdinalIgnoreCase))
+        if (databaseName != "practice_test")
         {
             throw new InvalidOperationException(
                 $"Refusing to run destructive test setup against database '{databaseName}' — " +
-                "name must contain 'test_' or '_test' as a safety check.");
+                "only run this test against 'practice_test'.");
         }
-
 
         var optionsBuilder = new DbContextOptionsBuilder<DeviceHealthDbContext>();
         optionsBuilder.UseNpgsql(ConnectionString);
