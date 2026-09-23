@@ -132,7 +132,7 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
   public async Task GetRange_ReturnsInclusiveRange()
   {
      PostgreSqlReadingRepository repository = new(_context);
-     DateTimeOffset baseTimestamp = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-10)); // start 10 minutes ago
+     DateTimeOffset baseTimestamp = InfrastructureTestStatics.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-10)); // start 10 minutes ago
      List<TimeAndTemperature> sequence = TimeAndTemperature.MakeSequence(baseTimestamp, 40.0, TimeSpan.FromMinutes(1), 1.0, 9);
      await SaveReadingSequence(repository, deviceName, sequence);
 
@@ -154,7 +154,7 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
   {
     PostgreSqlReadingRepository repository = new(_context);
      // Create a sequence of readings in reverse timestamp order with ascending temperatures
-    DateTimeOffset baseTimestamp = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-1)); // start 1 minutes ago
+    DateTimeOffset baseTimestamp = InfrastructureTestStatics.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-1)); // start 1 minutes ago
     List<TimeAndTemperature> sequence = TimeAndTemperature.MakeSequence(baseTimestamp, 40.0, TimeSpan.FromMinutes(-1), 1.0, 9);
     await SaveReadingSequence(repository, deviceName, sequence);
 

@@ -90,7 +90,7 @@ public class ReadingsBehaviorTests : IAsyncLifetime
     [Fact]
     public async Task InsertMinimalReading_GeneratesIdAndTimestamp()
     {
-        var beforeInsert = TimedReadingSubmission.TruncateToMilliseconds(_transactionStart);
+        var beforeInsert = InfrastructureTestStatics.TruncateToMilliseconds(_transactionStart);
 
         var reading = new ReadingEntity
         {
@@ -102,7 +102,7 @@ public class ReadingsBehaviorTests : IAsyncLifetime
         _context.Readings.Add(reading);
         await _context.SaveChangesAsync();
 
-        var afterInsert = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow).AddMilliseconds(1);
+        var afterInsert = InfrastructureTestStatics.TruncateToMilliseconds(DateTimeOffset.UtcNow).AddMilliseconds(1);
 
         // Force a round-trip to the database rather than trusting EF's in-memory
         // materialization of the values it just wrote
@@ -117,7 +117,7 @@ public class ReadingsBehaviorTests : IAsyncLifetime
     [Fact]
     public async Task InsertWithTimestamp_KeepsTimestamp()
     {
-        DateTimeOffset readingTimestamp = TimedReadingSubmission.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-1));
+        DateTimeOffset readingTimestamp = InfrastructureTestStatics.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-1));
 
         var reading = new ReadingEntity
         {
