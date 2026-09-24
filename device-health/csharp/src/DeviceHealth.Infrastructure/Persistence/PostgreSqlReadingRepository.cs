@@ -63,4 +63,9 @@ public class PostgreSqlReadingRepository : IReadingRepository
       entity.Timestamp
     );
   }
+
+  public bool IsAvailable()
+  {
+    return context.Database.CanConnect();
+  }
 }

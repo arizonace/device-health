@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using DeviceHealth.Application;
 using DeviceHealth.Infrastructure;
+using DeviceHealth.Infrastructure.Exceptions;
 
 namespace DeviceHealth.Infrastructure.Tests;
 
@@ -214,8 +215,7 @@ public class ProfileConfOperatingSettingsTests
     HashSet<string> skipKeys = ["posting_period_seconds"];
     string path = WriteConfig(GetBaseConfig(skipKeys));
     ProfileConfOperatingSettings testObject = new(path);
-    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
-    Assert.Contains("No configuration file was loaded.", ex.Message);
+    NoConfigurationException ex = Assert.Throws<NoConfigurationException>(() => testObject.GetCurrent());
   }
 
   [Fact]
@@ -225,8 +225,7 @@ public class ProfileConfOperatingSettingsTests
     config.Add(new FormattedConfigItem(PostingPeriodConfig.Key, PostingPeriodConfig.Value, cleanLines));
     string path = WriteConfig(config);
     ProfileConfOperatingSettings testObject = new(path);
-    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
-    Assert.Contains("No configuration file was loaded.", ex.Message);
+    NoConfigurationException ex = Assert.Throws<NoConfigurationException>(() => testObject.GetCurrent());
   }
 
   [Fact]
@@ -236,8 +235,7 @@ public class ProfileConfOperatingSettingsTests
     config.Add(new FormattedConfigItem("alarm_temperature", "1000.0", cleanLines));
     string path = WriteConfig(config);
     ProfileConfOperatingSettings testObject = new(path);
-    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
-    Assert.Contains("No configuration file was loaded.", ex.Message);
+    NoConfigurationException ex = Assert.Throws<NoConfigurationException>(() => testObject.GetCurrent());
   }
 
   [Fact]
@@ -247,8 +245,7 @@ public class ProfileConfOperatingSettingsTests
     config.Where((f) => f.Key == OfflineThresholdConfig.Key).First().Value = OfflineThresholdConfig.Value + ".0";
     string path = WriteConfig(config);
     ProfileConfOperatingSettings testObject = new(path);
-    InvalidDataException ex = Assert.Throws<InvalidDataException>(() => testObject.GetCurrent());
-    Assert.Contains("No configuration file was loaded.", ex.Message);
+    NoConfigurationException ex = Assert.Throws<NoConfigurationException>(() => testObject.GetCurrent());
   }
 
   [Fact]

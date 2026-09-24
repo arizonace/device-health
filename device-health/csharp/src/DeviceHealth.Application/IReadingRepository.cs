@@ -11,4 +11,5 @@ public interface IReadingRepository
         DateTimeOffset fromInclusive,
         DateTimeOffset toInclusive,
         CancellationToken cancellationToken = default);
+    bool IsAvailable();
 }

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using DeviceHealth.Domain.Exceptions;
 
 namespace DeviceHealth.Domain;
 
@@ -16,9 +17,7 @@ public sealed record DeviceName
 
         if (!NamePattern.IsMatch(value))
         {
-            throw new ArgumentException(
-                "Device name must contain 1–64 ASCII letters, digits, hyphens, or underscores and begin with a letter or digit.",
-                nameof(value));
+            throw new DeviceNameException();
         }
 
         Value = value;

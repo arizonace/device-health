@@ -150,7 +150,7 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
   }  
 
   [Fact]
-  public async Task GetRange_OrderByTimestamp()
+  public async Task GetRange_OrdersByTimestamp()
   {
     PostgreSqlReadingRepository repository = new(_context);
      // Create a sequence of readings in reverse timestamp order with ascending temperatures
@@ -194,5 +194,40 @@ public class PostgreSqlReadingRepositoryTests(ReadingsDatabaseFixture fixture) :
             $"Expected ascending order but found {values[i]} at index {i} not less than {values[i + 1]} at index {i + 1}.");        
       }
     }
-  } 
+  }
+
+  [Fact]
+  public async Task GetRange_FromEqualsTo()
+  {
+     PostgreSqlReadingRepository repository = new(_context);
+     DateTimeOffset baseTimestamp = InfrastructureTestStatics.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-10)); // start 10 minutes ago
+     List<TimeAndTemperature> sequence = TimeAndTemperature.MakeSequence(baseTimestamp, 40.0, TimeSpan.FromMinutes(1), 1.0, 3); // add 3 items
+     await SaveReadingSequence(repository, deviceName, sequence);
+
+     DateTimeOffset fromInclusive = baseTimestamp.AddMinutes(1);
+     DateTimeOffset toInclusive = baseTimestamp.AddMinutes(1);
+     Assert.Equal(fromInclusive, sequence[1].Timestamp); // assert that the middle item is our fromInclusive and toInclusive
+     IReadOnlyList<Reading> actual = await repository.GetRangeAsync(deviceName, fromInclusive, toInclusive);
+
+     Assert.Single(actual);
+     Assert.Equal(fromInclusive, actual[0].Timestamp);
+  }  
+
+  [Fact]
+  public async Task GetInvertedRange_ReturnsNothing()
+  {
+     PostgreSqlReadingRepository repository = new(_context);
+     DateTimeOffset baseTimestamp = InfrastructureTestStatics.TruncateToMilliseconds(DateTimeOffset.UtcNow.AddMinutes(-10)); // start 10 minutes ago
+     List<TimeAndTemperature> sequence = TimeAndTemperature.MakeSequence(baseTimestamp, 40.0, TimeSpan.FromMinutes(1), 1.0, 3); // add 3 items
+     await SaveReadingSequence(repository, deviceName, sequence);
+
+     DateTimeOffset fromInclusive = baseTimestamp.AddMinutes(2);
+     DateTimeOffset toInclusive = baseTimestamp;     
+     Assert.Equal(toInclusive, sequence[0].Timestamp); // assert that the first item is our toInclusive 
+     Assert.Equal(fromInclusive, sequence[2].Timestamp); // assert that the last item is our fromInclusive 
+     IReadOnlyList<Reading> actual = await repository.GetRangeAsync(deviceName, fromInclusive, toInclusive);
+
+     Assert.Empty(actual);
+  }  
+
 }

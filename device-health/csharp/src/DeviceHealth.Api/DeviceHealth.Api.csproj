@@ -1,12 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
     <ProjectReference Include="..\DeviceHealth.Application\DeviceHealth.Application.csproj" />
     <ProjectReference Include="..\DeviceHealth.Infrastructure\DeviceHealth.Infrastructure.csproj" />
+    <ProjectReference Include="..\DeviceHealth.Domain\DeviceHealth.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" >
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -16,6 +17,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>be67de55-796c-4764-8334-89dc918da28a</UserSecretsId>
   </PropertyGroup>
 
 </Project>

@@ -2,6 +2,7 @@ namespace DeviceHealth.Infrastructure;
 
 using System.Globalization;
 using DeviceHealth.Application;
+using DeviceHealth.Infrastructure.Exceptions;
 
 public class ProfileConfOperatingSettings : ILiveSettingsProvider
 {
@@ -49,7 +50,7 @@ public class ProfileConfOperatingSettings : ILiveSettingsProvider
       }
       else
       {
-        throw new InvalidDataException("No configuration file was loaded.");
+        throw new NoConfigurationException();
       }
     }
   }

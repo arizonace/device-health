@@ -18,6 +18,7 @@ public class DeviceHealthDbContextFactory : IDesignTimeDbContextFactory<DeviceHe
         var connectionString = configuration.GetConnectionString("DeviceHealth")
             ?? throw new InvalidOperationException(
                 "Connection string 'DeviceHealth' not found. Check appsettings.Development.Local.json.");
+        System.Console.WriteLine("===DIAG=== " + connectionString);
 
         var optionsBuilder = new DbContextOptionsBuilder<DeviceHealthDbContext>();
         optionsBuilder.UseNpgsql(connectionString);
