@@ -12,7 +12,7 @@ public class DeviceHealthDbContextFactory : IDesignTimeDbContextFactory<DeviceHe
             .SetBasePath(Directory.GetCurrentDirectory())
             .AddJsonFile("appsettings.json", optional: true)
             .AddJsonFile("appsettings.Development.json", optional: true)
-            .AddJsonFile("appsettings.Development.Local.json", optional: true)
+            .AddUserSecrets("be67de55-796c-4764-8334-89dc918da28a")
             .Build();
 
         var connectionString = configuration.GetConnectionString("DeviceHealth")
