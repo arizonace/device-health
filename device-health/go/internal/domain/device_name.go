@@ -6,13 +6,15 @@ import (
 
 var deviceNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-type DeviceName string
+type DeviceName struct {
+	value string
+}
 
 func NewDeviceName(s string) (DeviceName, error) {
 	if !deviceNamePattern.MatchString(s) {
-		return "", ErrInvalidDeviceName
+		return DeviceName{}, ErrInvalidDeviceName
 	}
-	return DeviceName(s), nil
+	return DeviceName{s}, nil
 }
 
-func (d DeviceName) String() string { return string(d) }
+func (d DeviceName) Name() string { return d.value }

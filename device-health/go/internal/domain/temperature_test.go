@@ -20,6 +20,8 @@ func TestNewTemperature(t *testing.T) {
 		{"NegativeOne", -1, nil},
 		{"Fraction", 1.1, nil},
 		{"NegativeFraction", -1.1, nil},
+		{"MaxFloat64", math.MaxFloat64, nil},
+		{"NegativeMaxFloat64", -math.MaxFloat64, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

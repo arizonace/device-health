@@ -24,8 +24,8 @@ func TestNewDeviceName_ValidNames_Succeed(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewDeviceName returned unexpected error %v for %q.", err, c)
 			}
-			if c != n.String() {
-				t.Fatalf("NewDeviceName name changed from %q to %q.", c, n.String())
+			if c != n.Name() {
+				t.Fatalf("NewDeviceName name changed from %q to %q.", c, n.Name())
 			}
 		})
 	}

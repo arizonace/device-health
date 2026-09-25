@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestNewTimeRange_ValidTimes_Succeed(t *testing.T) {
+func TestNewTimeRange(t *testing.T) {
 	// Use a time in the past to avoid any test of future time acceptance.
 	// Use the same instant for the nonUTC time as the UTC time to avoid inadvertently testing range inversion.
 	baseTime := time.Date(2026, time.September, 16, 15, 15, 16, 123_000_000, time.UTC)
