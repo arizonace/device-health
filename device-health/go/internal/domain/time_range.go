@@ -14,11 +14,16 @@ func NewTimeRange(from, to time.Time) (TimeRange, error) {
 	if to.Location() != time.UTC {
 		return TimeRange{}, ErrTimestampNotUTC
 	}
+	from = from.Truncate(time.Millisecond)
+	to = to.Truncate(time.Millisecond)
 	if from.After(to) {
 		return TimeRange{}, ErrTimeRangeInverted
 	}
 	return TimeRange{
-		from.Truncate(time.Millisecond),
-		to.Truncate(time.Millisecond),
+		from,
+		to,
 	}, nil
 }
+
+func (t TimeRange) FromInclusive() time.Time { return t.fromInclusive }
+func (t TimeRange) ToInclusive() time.Time   { return t.toInclusive }
