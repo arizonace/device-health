@@ -14,6 +14,16 @@ the API, migrations, and runtime configuration exist.
   valid values.
 - The API is running locally.
 
+For the purposes of these smoke tests, the live configuration contains the following example test values (adjust the tests below for different values):
+| Setting | Example value |
+| --- | ---: |
+| `temperature_minimum` | `20.0` |
+| `temperature_maximum` | `50.0` |
+| `posting_period_seconds` | `60` |
+| `offline_threshold_seconds` | `180` |
+| `station_identifier` | `AzoneStation` |
+| `log_sanitized_content` | `true` |
+
 Set a base URL matching the eventual `net/http` listener configuration. Port
 8080 is only a local convention in these examples; replace it if runtime
 configuration uses a different address.
@@ -29,7 +39,7 @@ export DEVICE_HEALTH_DEVICE=smoke-device-01
 curl --fail-with-body "$DEVICE_HEALTH_BASE_URL/health"
 ~~~
 
-Expect `200 OK`, `status: "UP"`, the configured `station_name`, a UTC `now`
+Expect `200 OK`, `status: "UP"`, the configured `station_identifier`, a UTC `now`
 value, non-negative `uptime_seconds` and `responses_answered`, and
 `database: "UP"`.
 
@@ -64,7 +74,7 @@ curl --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/health"
 ~~~
 
-Expect `200 OK`, `status: "HEALTHY"` under default configuration, and
+Expect `200 OK`, `status: "HEALTHY"` under the example test configuration, and
 `lastReadingIfKnown` matching the reading just posted.
 
 ## 4. Get current reading
@@ -109,8 +119,7 @@ curl --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/never-posted-01/health"
 ~~~
 
-Expect `200 OK`, `status: "UNKNOWN"`, and no `lastReadingIfKnown` key (or
-`lastReadingIfKnown: null`, per the settled response type). This is
+Expect `200 OK`, `status: "UNKNOWN"`, and no `lastReadingIfKnown` key per the settled response type). This is
 indistinguishable from a well-formed device name that has simply never
 posted, which is intentional per the requirements.
 
@@ -247,7 +256,7 @@ restore the local environment.
   loaded successfully (for example, point it at a config path that does not
   exist), request a device endpoint and expect `503` with
   `error.code: "CONFIGURATION_UNAVAILABLE"`. Request `/health` under the same
-  condition and expect `503`, `status: "DOWN"`, and `station_name: null`.
+  condition and expect `503`, `status: "DOWN"`, and `station_identifier: null`.
 - Replace the live file with an invalid revision on an otherwise-healthy,
   already-configured process, request a device endpoint, and verify the last
   known-good settings continue to be used, matching step 12. Restore the

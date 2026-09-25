@@ -4,7 +4,7 @@
 
 This plan turns the Go requirements in `docs/requirements.md` into automated
 checks. `curl` smoke checks confirm a running local deployment, but they do not
-substitute for automated tests.
+substitute for automated tests. 
 
 The suite is organized by the boundary it exercises. Fast tests should make up
 the majority of the suite.
@@ -47,7 +47,18 @@ not runnable.
 - Error-response tests assert both the expected public code and the absence of
   SQL, database URLs, credentials, filesystem paths, stack traces, raw driver
   errors, and echoed invalid values.
+- 400 Errors include real diagnostic value depending on the cause.
+  - "Timestamps must be in UTC format."
+  - "Invalid device name format"
+  - "Time range inverted"
+  - "Temperature must be a finite number."
+  - "Unrecognized parameter."
+  - "Missing required parameter <parameter_name>".
+    Note known parameter names are not offending data and are safe to report.
+    In contrast, an unrecognized parameter name is offending data and
+    will not be echoed. Values are never echoed.
 
+  
 ## 3. Domain unit tests
 
 Domain tests are pure and need no database, filesystem, HTTP server, or
@@ -67,7 +78,7 @@ Table-driven tests cover the regex `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`.
 | Whitespace, slash, dot, non-ASCII punctuation, or control characters | `ErrInvalidDeviceName`. |
 | `Device-01` and `device-01` | Both accepted and remain distinct; case is preserved. |
 
-The same constructor/validation rule is tested for a configured `station_name`.
+The same constructor/validation rule is tested for a configured `station_identifier`.
 
 ### 3.2 Reading values and timestamps
 
@@ -77,8 +88,7 @@ The same constructor/validation rule is tested for a configured `station_name`.
   domain finite-temperature error.
 - A UTC value with sub-millisecond nanoseconds is truncated, never rounded, to
   milliseconds.
-- A non-UTC `time.Time` is normalized to the same UTC instant before it is
-  truncated.
+- A non-UTC `time.Time` is rejected.
 - A timestamp already at millisecond precision remains unchanged.
 - Reading construction preserves the server-assigned `reading_id` and does not
   attempt to infer currentness from a timestamp.
@@ -93,7 +103,7 @@ The same constructor/validation rule is tested for a configured `station_name`.
 | `from` before `to` | Accepted. |
 | `from` after `to` | Validation error; no repository query is allowed later. |
 | Sub-millisecond endpoints | Both normalized to UTC milliseconds before comparison and storage. |
-| Non-UTC endpoints | Both represent the same UTC instants after normalization. |
+| Non-UTC endpoints | Rejected. |
 
 ### 3.4 Health evaluation
 
@@ -110,8 +120,8 @@ millisecond-precision reading timestamp.
 | Age one millisecond greater than the threshold | `OFFLINE`. |
 | Offline and out-of-range temperature | `OFFLINE`; offline dominates. |
 
-Also verify the domain rejects non-finite configured temperature thresholds,
-an inverted minimum/maximum pair, and non-positive posting or offline periods.
+Note: Health evaluation tests rely on valid domain objects. 
+Health evaluation tests on invalid domain objects is explicitly undefined.
 
 ## 4. Application unit tests
 
@@ -156,7 +166,7 @@ They never connect to PostgreSQL.
 - A failed database probe produces `DOWN` / `database: DOWN` without driver or
   connection details.
 - Before a first valid configuration load, service health is `503`, `DOWN`,
-  has `station_name: null`, and still reflects the actual probe result for the
+  has `station_identifier: null`, and still reflects the actual probe result for the
   database field.
 
 ## 5. Configuration unit tests
@@ -167,13 +177,18 @@ for each test. They never modify the user's live `devicehealth.conf`.
 ### 5.1 Initial parsing and validation
 
 - A complete valid configuration loads finite ordered temperature thresholds,
-  positive whole-second posting/offline values, valid `station_name`, and a
+  positive whole-second posting/offline values, valid `station_identifier`, and a
   boolean `log_sanitized_content`.
 - Reject missing required keys, duplicate keys, unknown keys, malformed
   numbers or booleans, non-finite thresholds, inverted thresholds, zero or
   negative periods, fractional periods, overflow, and invalid station names.
+- Accept integers and trailing decimal points for floating point values.
 - An invalid initial file leaves no usable snapshot. Device endpoints must
   subsequently receive the configuration-unavailable application outcome.
+- Leading/trailing whitespace around keys, values, and the = sign, and
+  whitespace before a comment marker, are all accepted.
+- Inline comment following a valid key=value on the same line is accepted
+  and stripped correctly (*new).
 - Configuration parsing never reads database credentials from the file.
 
 ### 5.2 Reload behavior
@@ -204,6 +219,7 @@ timestamp form `YYYY-MM-DDTHH:MM:SS.mmmZ`.
 | Request | Expected result |
 | --- | --- |
 | `POST /devices/{deviceName}/readings` with a finite number | `201 Created`, JSON content type, the device, and a server-assigned UTC millisecond reading; no caller timestamp is accepted. |
+| `POST /devices/{deviceName}/readings` with a finite number, with and without decimals, with and without digits after the decimal | `201 Created`, JSON content type, the device, and a server-assigned UTC millisecond reading; no caller timestamp is accepted. |
 | `GET /devices/{deviceName}/health` with healthy, unhealthy, or offline state | `200 OK`, required status, and `lastReadingIfKnown`. |
 | `GET /devices/{deviceName}/health` for no reading | `200 OK`, `UNKNOWN`, and no `lastReadingIfKnown` property. |
 | `GET /devices/{deviceName}/reading` for a known reading | `200 OK` and the reading response shape. |
@@ -215,13 +231,9 @@ timestamp form `YYYY-MM-DDTHH:MM:SS.mmmZ`.
 
 - Invalid device names on every device route produce `400` and
   `VALIDATION_ERROR`.
-- Missing body, malformed JSON, an unknown JSON field if strict decoding is
-  selected, missing `temperature`, a non-number, or a non-finite value produce
-  the same safe `400` envelope.
-- The handler rejects a caller-supplied timestamp field rather than silently
-  accepting it. Its precise classification is a validation error.
+- Missing body, malformed JSON, an unknown JSON field, missing `temperature`, a non-number, or a non-finite value produce the same safe `400` envelope.
 - Missing, malformed, non-UTC, or inverted `from` / `to` parameters produce
-  `400 VALIDATION_ERROR`.
+  `400 VALIDATION_ERROR` with error detail text as specified in section 2.
 - Current-reading not found maps to `404 READING_NOT_FOUND`.
 - A recognized timestamp uniqueness conflict maps to `409
   READING_TIMESTAMP_CONFLICT`.
@@ -229,7 +241,7 @@ timestamp form `YYYY-MM-DDTHH:MM:SS.mmmZ`.
 - An unexpected failure maps to `500 INTERNAL_ERROR`.
 - Before the first valid configuration load, device endpoints map to `503
   CONFIGURATION_UNAVAILABLE`; `/health` returns its special `503 DOWN`
-  document with `station_name: null`.
+  document with `station_identifier: null`.
 - All endpoint failures use the non-empty `error` envelope, JSON content type,
   required code, and a safe message. Assert that they do not expose internal
   error text or invalid input.
@@ -237,12 +249,11 @@ timestamp form `YYYY-MM-DDTHH:MM:SS.mmmZ`.
 ### 6.3 JSON, route, and middleware behavior
 
 - Assert exact JSON property names from the requirements, including
-  `lastReadingIfKnown`, `station_name`, and `responses_answered`.
+  `lastReadingIfKnown`, `station_identifier`, and `responses_answered`.
 - Assert response timestamps have exactly three fractional digits and `Z`.
 - Assert health without a reading omits `lastReadingIfKnown`; an empty range
   uses `"readings": []`, never `null`.
-- Assert wrong methods and unmatched paths produce the selected safe JSON
-  not-found/method-not-allowed behavior rather than an HTML default response.
+- Assert wrong methods and unmatched paths produce the selected safe JSON.
 - Every completed response, successful or failed, increments the in-process
   64-bit response counter exactly once. A `/health` request includes itself in
   the returned count.
@@ -261,10 +272,14 @@ missing URL or one not targeting `practice_test`. They never use
 `DEVICE_HEALTH_DATABASE_URL`.
 
 `practice_test` is documented as disposable and shared across the language
-exercises. The integration suite may reset it to establish a known state, but
-test runs must not be parallelized with another implementation's suite. The
+exercises. The integration suite may reset it to establish a known state. The
 fixture applies the Goose chain before exercising the repository and only
 assumes data created by the fixture and its tests.
+
+Integration tests assume sole use of the database for their duration; 
+a failure caused by something else touching it during the run is treated 
+as an ordinary test failure, not a condition the suite specially detects 
+or guards against.
 
 ### 7.1 Migration and schema
 

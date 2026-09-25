@@ -12,9 +12,10 @@ This document defines the initial Go implementation, module path `github.com/ari
 - The server assigns every reading's timestamp. Clients do not provide timestamps.
 - A device exists for this service once it has at least one stored reading. There is no `devices` table.
 - A reading is **current** when it has the greatest `reading_id` for the device.
-- A device name must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`. The same rule applies at the HTTP and database boundaries, and applies equally to the configured `station_name` (Section 3).
+- A device name must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`. The same rule applies at the HTTP and database boundaries, and applies equally to the configured `station_identifier` (Section 3).
 - Range queries are validated by a `TimeRange` domain type, distinct from the `DeviceName` domain type, which verifies that `from` is not later than `to`. An inverted range is a validation error regardless of which layer would otherwise catch it.
 - All times — API input and output, persisted values, and the service's internal clock — are UTC. There is no local-time representation anywhere in the service. The production clock is `func() time.Time { return time.Now().UTC() }`; tests substitute a fixed or controllable clock.
+- Timestamps submitted to the API UTC (Z-suffixed) form. An explicit-offset representation (e.g. +02:00) is not normalized — it's rejected as invalid.
 - Timestamps are represented, compared, and stored at millisecond precision. The domain truncates any timestamp value to milliseconds before storage or comparison, consistent with the `TIMESTAMPTZ(3)` column type and the API's millisecond-precision contract. Test assertions compare timestamps at millisecond precision, not finer.
 - Domain objects operate only on finite temperature values — not `NaN`, not positive or negative infinity. This applies both to submitted reading values and to the configured `temperature_minimum`/`temperature_maximum` thresholds.
 
@@ -44,14 +45,22 @@ The following values are externally configurable:
 | `temperature_maximum` | `50.0` | Highest healthy temperature in degrees Celsius. |
 | `posting_period_seconds` | `60` | Expected reading-posting interval. |
 | `offline_threshold_seconds` | `180` | A reading older than this is offline. |
-| `station_name` | deployment supplied | Identifies this service station in service-health output. |
+| `station_identifier` | deployment supplied | Identifies this service station in service-health output. |
 | `log_sanitized_content` | `false` | Whether sanitized diagnostic request content may be logged. |
 
-`temperature_minimum` and `temperature_maximum` must each be finite numbers, with `temperature_minimum <= temperature_maximum`. No other numeric range restriction applies to these two values. `posting_period_seconds` and `offline_threshold_seconds` must be positive whole numbers of seconds. `station_name` must match the device-name format rule in Section 2.
+`temperature_minimum` and `temperature_maximum` must each be finite numbers, with `temperature_minimum <= temperature_maximum`. No other numeric range restriction applies to these two values. `posting_period_seconds` and `offline_threshold_seconds` must be positive whole numbers of seconds. `station_identifier` must match the device-name format rule in Section 2.
 
 The live configuration file (`devicehealth.conf`) is a user-editable file outside the compiled binary. It never contains database credentials. The default location is `~/.config/azonelayer/Practice/DeviceHealth/devicehealth.conf`.
 
-There is no default configuration specified by the service. Until a valid configuration has loaded at least once, device endpoints return `503 Service Unavailable` with `error.code: CONFIGURATION_UNAVAILABLE` (Section 6), and `GET /health` returns `503 Service Unavailable` with `status: "DOWN"` and `station_name: null`.
+`log_sanitized_content` is the only optional parameter and defaults to `false` when absent. Other missing parameters invalidate the whole file.
+
+Unrecognized and repeated parameters are invalid and invalidate the entire file.
+
+The live configuration file is whitespace-agnostic — leading/trailing whitespace around a key, a value, and the = sign, and whitespace before a comment marker (# or ;), are all accepted and don't invalidate the line.
+
+An inline comment following a valid key=value pair on the same line is accepted and stripped,
+
+There is no default configuration specified by the service. Until a valid configuration has loaded at least once, device endpoints return `503 Service Unavailable` with `error.code: CONFIGURATION_UNAVAILABLE` (Section 6), and `GET /health` returns `503 Service Unavailable` with `status: "DOWN"` and `station_identifier: null`.
 
 Once a valid configuration has loaded, a valid change to `log_sanitized_content` (or any other setting) must take effect without restarting the service; an invalid reload retains the last known valid configuration and emits a safe configuration error log.
 
@@ -75,7 +84,7 @@ Persistence uses `pgxpool` for connection pooling and exclusively parameterized 
 
 - `reading_id`: PostgreSQL-generated, monotonically increasing `BIGINT` primary key, beginning at `1000000`.
 - `device_name`: validated human-readable device identifier.
-- `timestamp`: server-assigned `TIMESTAMPTZ(3)` value, truncated to millisecond precision by the domain before persistence.
+- `timestamp`: database-assigned `TIMESTAMPTZ(3)` value - millisecond precision.
 - `value`: finite PostgreSQL `DOUBLE PRECISION` temperature in degrees Celsius.
 
 There is one reading per `(device_name, timestamp)` pair. The service does not deduplicate or otherwise provide idempotency in this version. A uniqueness collision is returned as a conflict rather than silently losing a reading.
@@ -87,6 +96,12 @@ Production use of this service is against the `go_readings` table in the `practi
 All success and error responses are JSON. Content type is `application/json`. JSON property names are defined by the response examples in this contract. Any endpoint that depends on configuration also returns `503 Service Unavailable` with `error.code: CONFIGURATION_UNAVAILABLE` under the pre-first-load condition described in Section 3.
 
 Routing is implemented with the Go standard library's `net/http` package and an explicit `http.ServeMux`; no third-party routing framework is used.
+
+Request bodies and query parameters use strict JSON/parameter conformance: an unrecognized member or parameter is rejected, not ignored. No required parameter is inferred or defaulted — every required field must be explicitly present.
+
+A numeric field (temperature) accepts an integer literal with no decimal point (42 as well as 42.5).
+
+Timestamps accepted from a caller (range from/to) must be UTC; non-UTC is a validation error. Accepted timestamps are truncated to millisecond precision.
 
 ### 5.1 Post a reading
 
@@ -111,6 +126,8 @@ On success, return `201 Created` with the persisted server-assigned timestamp:
   }
 }
 ```
+
+A caller-supplied field the contract doesn't define — e.g. a timestamp in the POST body — is rejected under the strict-conformance rule above, rather than silently accepted or ignored.
 
 ### 5.2 Get device health
 
@@ -185,7 +202,7 @@ Database available: return `200 OK`.
 ```json
 {
   "status": "UP",
-  "station_name": "devlap",
+  "station_identifier": "AzoneStation",
   "now": "2026-09-16T15:15:16.123Z",
   "uptime_seconds": 3600,
   "database": "UP",
@@ -195,7 +212,7 @@ Database available: return `200 OK`.
 
 Database unavailable: return `503 Service Unavailable` with the same document shape, `status: "DOWN"`, and `database: "DOWN"`. Do not include database credentials, host details, SQL text, or exception text.
 
-If no valid configuration has ever loaded (Section 3), this endpoint returns `503 Service Unavailable` with `status: "DOWN"`, `station_name: null`, and `database` reflecting actual connectivity.
+If no valid configuration has ever loaded (Section 3), this endpoint returns `503 Service Unavailable` with `status: "DOWN"`, `station_identifier: null`, and `database` reflecting actual connectivity.
 
 ### 5.6 Manual `curl` smoke checks
 
@@ -270,6 +287,15 @@ The HTTP status and `error.code` are required. `error.message` is required, safe
 | 503 | `CONFIGURATION_UNAVAILABLE` | No valid configuration has ever loaded. |
 
 The service validates input and uses parameterized SQL. It does not classify a malformed value as an attack; it returns the same safe validation response. Request logs must be structured enough for external monitoring to detect suspicious patterns.
+
+400 Error messages are diagnostic where possible. Examples:
+- "Timestamps must be in UTC format."
+- "Invalid device name format"
+- "Time range inverted"
+- "Temperature must be a finite number."
+- "Unrecognized parameter."
+- "Missing required parameter <parameter_name>"
+Known parameter names are safe to report and are not considered offending data. Unrecognized parameter names and all values remain unsafe to echo.
 
 ## 7. Observability
 
