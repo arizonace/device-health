@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"regexp"
 )
 
@@ -11,7 +10,7 @@ type DeviceName string
 
 func NewDeviceName(s string) (DeviceName, error) {
 	if !deviceNamePattern.MatchString(s) {
-		return "", fmt.Errorf("%w: %s", ErrInvalidDeviceName, s)
+		return "", ErrInvalidDeviceName
 	}
 	return DeviceName(s), nil
 }
