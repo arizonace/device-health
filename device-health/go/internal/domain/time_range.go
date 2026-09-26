@@ -2,28 +2,43 @@ package domain
 
 import "time"
 
+// TimeRange contains a pair of Timestamp endpoints pre-validated
+// such that fromInclusive is not after toInclusive. Both endpoints
+// are stored in UTC. The struct is value comparable.
 type TimeRange struct {
-	fromInclusive time.Time
-	toInclusive   time.Time
+	fromInclusive Timestamp
+	toInclusive   Timestamp
 }
 
-func NewTimeRange(from, to time.Time) (TimeRange, error) {
-	if from.Location() != time.UTC {
-		return TimeRange{}, ErrTimestampNotUTC
-	}
-	if to.Location() != time.UTC {
-		return TimeRange{}, ErrTimestampNotUTC
-	}
-	from = from.Truncate(time.Millisecond)
-	to = to.Truncate(time.Millisecond)
-	if from.After(to) {
+// NewTimeRange constructs a TimeRange from a pair of pre-validated Timestamp endpoints
+// and validates that fromInclusive is not after toInclusive.
+// Returns ErrTimeRangeInverted if the input fromInclusive is after the input toInclusive.
+func NewTimeRange(fromInclusive, toInclusive Timestamp) (TimeRange, error) {
+	if fromInclusive.Value().After(toInclusive.Value()) {
 		return TimeRange{}, ErrTimeRangeInverted
 	}
-	return TimeRange{
-		from,
-		to,
-	}, nil
+	return TimeRange{fromInclusive: fromInclusive, toInclusive: toInclusive}, nil
 }
 
-func (t TimeRange) FromInclusive() time.Time { return t.fromInclusive }
-func (t TimeRange) ToInclusive() time.Time   { return t.toInclusive }
+// NewTimeRange constructs a TimeRange from a pair of time.Time endpoints performing
+// all the validations of Timestamp and TimeRange objects.
+// The endpoints are in millisecond precision and the from endpoint is not after the before endpoint.
+// Returns ErrTimeRangeInverted from NewTimeRange if the time endpoints are out of order.
+// Returns ErrTimestampNotUTC from Timestamp if either of the timestamps are not in UTC.
+func NewTimeRangeFromTimes(from, to time.Time) (TimeRange, error) {
+	fromInclusive, err := NewTimestamp(from)
+	if err != nil {
+		return TimeRange{}, err
+	}
+	toInclusive, err := NewTimestamp(to)
+	if err != nil {
+		return TimeRange{}, err
+	}
+	return NewTimeRange(fromInclusive, toInclusive)
+}
+
+// FromInclusive returns the TimeRange's From endpoint
+func (t TimeRange) FromInclusive() Timestamp { return t.fromInclusive }
+
+// ToInclusive returns the TimeRange's To endpoint
+func (t TimeRange) ToInclusive() Timestamp { return t.toInclusive }
