@@ -9,15 +9,11 @@ import (
 func TestNewTimeRange(t *testing.T) {
 	// Use a time in the past to avoid any test of future time acceptance.
 	// Use the same instant for the nonUTC time as the UTC time to avoid inadvertently testing range inversion.
-	baseTime, err := NewTimestamp(time.Date(2026, time.September, 16, 15, 15, 16, 123_000_000, time.UTC))
-	if err != nil {
-		t.Fatal("TestNewTimeRange failed to create base Timestamp.")
-	}
+	baseTime := goodTimestamp
 	after, err := NewTimestamp(baseTime.Value().Add(time.Millisecond))
 	if err != nil {
 		t.Fatal("TestNewTimeRange failed to create after Timestamp.")
 	}
-	zero := Timestamp{}
 
 	cases := []struct {
 		name    string
@@ -28,9 +24,11 @@ func TestNewTimeRange(t *testing.T) {
 		{"equal endpoints", baseTime, baseTime, nil},
 		{"ascending endpoints", baseTime, after, nil},
 		{"descending endpoints", after, baseTime, ErrTimeRangeInverted},
-		{"zero endpoints", zero, zero, nil},
-		{"zero from", zero, baseTime, nil},
-		{"zero after", baseTime, zero, ErrTimeRangeInverted},
+		{"default endpoints", defaultTimestamp, defaultTimestamp, nil},
+		{"default from", defaultTimestamp, baseTime, nil},
+		{"default after", baseTime, defaultTimestamp, ErrTimeRangeInverted},
+		{"Default Time", timestampFromDefaultTime, timestampFromDefaultTime, nil},
+		{"Explicit Zeros UTC Time", timestampFromExplicitZerosUtc, timestampFromExplicitZerosUtc, nil},
 	}
 
 	for _, c := range cases {
@@ -78,11 +76,19 @@ func TestNewTimeRangeFromTimes(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := NewTimeRangeFromTimes(c.from, c.to)
+			r, err := NewTimeRangeFromTimes(c.from, c.to)
 			if c.wantErr == nil && err != nil {
-				t.Errorf("NewTimeRange returned unexpected error %v", err)
+				t.Fatalf("NewTimeRange returned unexpected error %v", err)
 			} else if c.wantErr != nil && !errors.Is(err, c.wantErr) {
-				t.Error("NewTimeRange did not return expected error.")
+				t.Fatalf("NewTimeRange did not return expected error but %v", err)
+			}
+			if c.wantErr == nil {
+				if c.from.Truncate(time.Millisecond) != r.FromInclusive().Value() {
+					t.Errorf("NewTimeRangeFromTimes(from: %v) resulted in from: %v", c.from, r.FromInclusive().Value())
+				}
+				if c.to.Truncate(time.Millisecond) != r.ToInclusive().Value() {
+					t.Errorf("NewTimeRangeFromTimes(to: %v) resulted in to: %v", c.to, r.ToInclusive().Value())
+				}
 			}
 		})
 	}
@@ -111,4 +117,12 @@ func TestNewTimeRangeFromTimes_SubMillisecondInputs(t *testing.T) {
 			t.Error("TimeRange within the same millisecond did not collapse to the same value.")
 		}
 	})
+}
+
+func TestTimeRange_ValueEquality(t *testing.T) {
+	a, _ := NewTimeRange(goodTimestamp, goodTimestamp)
+	b, _ := NewTimeRange(goodTimestamp, goodTimestamp)
+	if a != b {
+		t.Error("TimeRange objects created from the same input did not compare as equal.")
+	}
 }

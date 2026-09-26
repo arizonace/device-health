@@ -44,3 +44,12 @@ func TestNewTemperature(t *testing.T) {
 		})
 	}
 }
+
+func TestTemperature_ValueEquality(t *testing.T) {
+	degrees := 42.5
+	a, _ := NewTemperature(degrees)
+	b, _ := NewTemperature(degrees)
+	if a != b {
+		t.Errorf("Temperatures from the same input %v did not compare as equal, %v vs %v", degrees, a, b)
+	}
+}

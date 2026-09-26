@@ -1,15 +1,10 @@
 package domain
 
 import (
+	"errors"
 	"math"
 	"testing"
 )
-
-var goodDeviceName, _ = NewDeviceName("test-device")
-var emptyDeviceName = DeviceName{}
-var goodTemperature, _ = NewTemperature(42.5)
-var emptyTemperature = Temperature{}
-var zeroTemperature, _ = NewTemperature(0)
 
 func TestNewReadingSubmission_DeviceNameCases(t *testing.T) {
 	cases := []struct {
@@ -18,7 +13,7 @@ func TestNewReadingSubmission_DeviceNameCases(t *testing.T) {
 		wantErr    error
 	}{
 		{"Good Device Name", goodDeviceName, nil},
-		{"Empty Device Name", emptyDeviceName, ErrEmptyArgument},
+		{"Empty Device Name", defaultDeviceName, ErrEmptyArgument},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -27,7 +22,9 @@ func TestNewReadingSubmission_DeviceNameCases(t *testing.T) {
 			if c.wantErr == nil && err != nil {
 				t.Fatalf("NewReadingSubmission returned unexpected error %v", err)
 			} else if c.wantErr != nil && err == nil {
-				t.Errorf("NewReadingSubmission did not return expected error %v", c.wantErr)
+				t.Fatalf("NewReadingSubmission did not return expected error %v", c.wantErr)
+			} else if c.wantErr != nil && !errors.Is(err, c.wantErr) {
+				t.Fatalf("Wrong error %v", err)
 			}
 			if c.wantErr == nil {
 				deviceName := r.Device()
@@ -48,8 +45,8 @@ func TestNewReadingSubmission_TemperatureCases(t *testing.T) {
 		temperature Temperature
 	}{
 		{"Good Temperature", goodTemperature},
-		{"Empty Temperature", emptyTemperature},
-		{"Zero Temperature", zeroTemperature},
+		{"Implicit Zero Temperature", defaultTemperature},
+		{"Explicit Zero Temperature", explicitZeroTemperature},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -85,7 +82,9 @@ func TestNewReadingSubmissionFromInput_DeviceNameCases(t *testing.T) {
 			if c.wantErr == nil && err != nil {
 				t.Fatalf("NewReadingSubmissionFromInput returned unexpected error %v", err)
 			} else if c.wantErr != nil && err == nil {
-				t.Errorf("NewReadingSubmissionFromInput did not return expected error %v", c.wantErr)
+				t.Fatalf("NewReadingSubmissionFromInput did not return expected error %v", c.wantErr)
+			} else if c.wantErr != nil && !errors.Is(err, c.wantErr) {
+				t.Fatalf("Wrong error %v", err)
 			}
 			if c.wantErr == nil {
 				deviceName := r.Device().String()
@@ -107,8 +106,7 @@ func TestNewReadingSubmissionFromInput_TemperatureCases(t *testing.T) {
 		wantErr     error
 	}{
 		{"Good Temperature", goodTemperature.Value(), nil},
-		{"Empty Temperature", emptyTemperature.Value(), nil},
-		{"Zero Temperature", zeroTemperature.Value(), nil},
+		{"Zero Temperature", defaultTemperature.Value(), nil},
 		{"NaN Temperature", math.NaN(), ErrNonFiniteTemperature},
 		{"Negative Infinity Temperature", math.Inf(-1), ErrNonFiniteTemperature},
 		{"Positive Infinity Temperature", math.Inf(1), ErrNonFiniteTemperature},
@@ -120,7 +118,9 @@ func TestNewReadingSubmissionFromInput_TemperatureCases(t *testing.T) {
 			if c.wantErr == nil && err != nil {
 				t.Fatalf("NewReadingSubmissionFromInput returned unexpected error %v", err)
 			} else if c.wantErr != nil && err == nil {
-				t.Errorf("NewReadingSubmissionFromInput did not return expected error %v", c.wantErr)
+				t.Fatalf("NewReadingSubmissionFromInput did not return expected error %v", c.wantErr)
+			} else if c.wantErr != nil && !errors.Is(err, c.wantErr) {
+				t.Fatalf("Wrong error %v", err)
 			}
 			if c.wantErr == nil {
 				temperature := r.Temperature().Value()

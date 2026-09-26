@@ -20,7 +20,7 @@ func NewTimeRange(fromInclusive, toInclusive Timestamp) (TimeRange, error) {
 	return TimeRange{fromInclusive: fromInclusive, toInclusive: toInclusive}, nil
 }
 
-// NewTimeRange constructs a TimeRange from a pair of time.Time endpoints performing
+// NewTimeRangeFromTimes constructs a TimeRange from a pair of time.Time endpoints performing
 // all the validations of Timestamp and TimeRange objects.
 // The endpoints are in millisecond precision and the from endpoint is not after the before endpoint.
 // Returns ErrTimeRangeInverted from NewTimeRange if the time endpoints are out of order.

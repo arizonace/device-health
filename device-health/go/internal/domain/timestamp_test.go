@@ -6,14 +6,14 @@ import (
 	"time"
 )
 
-func TestNewTimestamp(t *testing.T) {
+func TestNewTimestamp_Rounding(t *testing.T) {
 	baseTime := time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.UTC)
 	cases := []struct {
 		name string
 		t    time.Time
 		want time.Time
 	}{
-		{"ExcactMillisecond", baseTime, baseTime},
+		{"ExactMillisecond", baseTime, baseTime},
 		{"OneMicrosecondAbove", baseTime.Add(time.Microsecond), baseTime},
 		{"OneMicrosecondBelowTruncatesDown", baseTime.Add(-time.Microsecond), baseTime.Add(-time.Millisecond)},
 	}
@@ -51,5 +51,71 @@ func TestNewTimestamp_Errors(t *testing.T) {
 				t.Errorf("NewTimestamp(%v) did not produce the expected error", c.t)
 			}
 		})
+	}
+}
+
+func TestNewTimestamp_Zeros(t *testing.T) {
+	var defaultTimeNonUtc0 = defaultTime.In(time.FixedZone("NonUTC", 0))
+	var defaultTimeNonUtc5 = defaultTime.In(time.FixedZone("NonUTC5", 5*60*600))
+	var defaultTimeNonUtcMinus5 = defaultTime.In(time.FixedZone("NonUTC5", -5*60*600))
+	var defaultTimeFakeUtc0 = defaultTime.In(time.FixedZone("UTC", 0))
+	var defaultTimeFakeUtc5 = defaultTime.In(time.FixedZone("UTC", 5*60*60))
+
+	cases := []struct {
+		name    string
+		t       time.Time
+		wantErr error
+	}{
+		{"Default Time", defaultTime, nil},
+		{"Default Time in Non UTC 0", defaultTimeNonUtc0, ErrTimestampNotUTC},
+		{"Default Time in Non UTC 5", defaultTimeNonUtc5, ErrTimestampNotUTC},
+		{"Default Time in Non UTC -5", defaultTimeNonUtcMinus5, ErrTimestampNotUTC},
+		{"Default Time in Fake UTC 0", defaultTimeFakeUtc0, ErrTimestampNotUTC},
+		{"Default Time in Fake UTC 5", defaultTimeFakeUtc5, ErrTimestampNotUTC},
+		{"Explicit All Zeros UTC", explicitAllZerosUtc, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ts, err := NewTimestamp(c.t)
+			if c.wantErr == nil && err != nil {
+				t.Fatalf("NewTimestamp(%v) produced unexpected error %v", c.t, err)
+			} else if c.wantErr != nil && err == nil {
+				t.Fatalf("NewTimestamp(%v) did not produce expected error %v", c.t, c.wantErr)
+			} else if c.wantErr != nil && !errors.Is(err, c.wantErr) {
+				t.Fatalf("NewTimestamp(%v) produced unexpected error %v", c.t, err)
+			}
+			if c.wantErr == nil {
+				if ts.Value() != c.t {
+					t.Errorf("NewTimestamp(%v) produced Timestamp with Value %v", c.t, ts.Value())
+				}
+			}
+		})
+	}
+}
+
+func TestDefaultTimeIsUtc_Confirmation(t *testing.T) {
+	if defaultTime.Location() != time.UTC {
+		t.Errorf("DefaultTime.Location() did not produce UTC")
+	}
+
+	if defaultTime.UTC() != defaultTime {
+		t.Errorf("defaultTime.UTC() did not produce defaultTime")
+	}
+
+	if !defaultTime.IsZero() {
+		t.Errorf("DefaultTime.IsZero() is not true")
+	}
+
+	var explicitDefault = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
+	if explicitDefault != defaultTime {
+		t.Errorf("ExplicitTime is %+v and default time is %#v", explicitDefault, defaultTime)
+	}
+}
+
+func TestTimestamp_ValueEquality(t *testing.T) {
+	a, _ := NewTimestamp(goodTime.Add(time.Microsecond * 100))
+	b, _ := NewTimestamp(goodTime.Add(time.Microsecond * 200))
+	if a != b {
+		t.Error("Timestamps equal to the millisecond did not compare equal.")
 	}
 }

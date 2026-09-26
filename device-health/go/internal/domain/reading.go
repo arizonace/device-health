@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // Reading contains a fully validated device temperature reading as read from the database.
 // It includes the DeviceName, Temperature, and Timestamp.
@@ -44,6 +47,19 @@ func NewReadingFromData(readingID int64, deviceName string, temperature float64,
 		return Reading{}, err
 	}
 	return NewReading(readingID, device, validatedTemperature, validatedTimestamp)
+}
+
+// NewReadingFromDb constructs a Reading with data from the fields of a database record.
+// It normalizes all fields before calling NewReadingFromData and always returns a Reading.
+func NewReadingFromDb(readingID int64, deviceName string, temperature float64, timestamp time.Time) Reading {
+	if math.IsNaN(temperature) || math.IsInf(temperature, 0) {
+		temperature = -math.MaxFloat64
+	}
+	if !IsValidDeviceName(deviceName) {
+		deviceName = "invalid-device"
+	}
+	reading, _ := NewReadingFromData(readingID, deviceName, temperature, timestamp.UTC())
+	return reading
 }
 
 // ID returns the reading's database-generated primary key.
