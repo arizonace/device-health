@@ -12,10 +12,10 @@ type TimeRange struct {
 
 // NewTimeRange constructs a TimeRange from a pair of pre-validated Timestamp endpoints
 // and validates that fromInclusive is not after toInclusive.
-// Returns ErrTimeRangeInverted if the input fromInclusive is after the input toInclusive.
+// Returns ErrInvertedTimeRange if the input fromInclusive is after the input toInclusive.
 func NewTimeRange(fromInclusive, toInclusive Timestamp) (TimeRange, error) {
 	if fromInclusive.Value().After(toInclusive.Value()) {
-		return TimeRange{}, ErrTimeRangeInverted
+		return TimeRange{}, ErrInvertedTimeRange
 	}
 	return TimeRange{fromInclusive: fromInclusive, toInclusive: toInclusive}, nil
 }
@@ -23,7 +23,7 @@ func NewTimeRange(fromInclusive, toInclusive Timestamp) (TimeRange, error) {
 // NewTimeRangeFromTimes constructs a TimeRange from a pair of time.Time endpoints performing
 // all the validations of Timestamp and TimeRange objects.
 // The endpoints are in millisecond precision and the from endpoint is not after the before endpoint.
-// Returns ErrTimeRangeInverted from NewTimeRange if the time endpoints are out of order.
+// Returns ErrInvertedTimeRange from NewTimeRange if the time endpoints are out of order.
 // Returns ErrTimestampNotUTC from Timestamp if either of the timestamps are not in UTC.
 func NewTimeRangeFromTimes(from, to time.Time) (TimeRange, error) {
 	fromInclusive, err := NewTimestamp(from)

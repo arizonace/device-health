@@ -23,10 +23,10 @@ func TestNewTimeRange(t *testing.T) {
 	}{
 		{"equal endpoints", baseTime, baseTime, nil},
 		{"ascending endpoints", baseTime, after, nil},
-		{"descending endpoints", after, baseTime, ErrTimeRangeInverted},
+		{"descending endpoints", after, baseTime, ErrInvertedTimeRange},
 		{"default endpoints", defaultTimestamp, defaultTimestamp, nil},
 		{"default from", defaultTimestamp, baseTime, nil},
-		{"default after", baseTime, defaultTimestamp, ErrTimeRangeInverted},
+		{"default after", baseTime, defaultTimestamp, ErrInvertedTimeRange},
 		{"Default Time", timestampFromDefaultTime, timestampFromDefaultTime, nil},
 		{"Explicit Zeros UTC Time", timestampFromExplicitZerosUtc, timestampFromExplicitZerosUtc, nil},
 	}
@@ -68,7 +68,7 @@ func TestNewTimeRangeFromTimes(t *testing.T) {
 	}{
 		{"equal UTC millisecond endpoints", baseTime, baseTime, nil},
 		{"ascending UTC endpoints", baseTime, baseTime.Add(time.Millisecond), nil},
-		{"full-millisecond inverted range", baseTime.Add(time.Millisecond), baseTime, ErrTimeRangeInverted},
+		{"full-millisecond inverted range", baseTime.Add(time.Millisecond), baseTime, ErrInvertedTimeRange},
 		{"sub-millisecond inverted range", baseTime.Add(time.Microsecond * 200), baseTime.Add(time.Microsecond * 100), nil},
 		{"non-UTC from", nonUTC, baseTime.Add(time.Millisecond), ErrTimestampNotUTC},
 		{"non-UTC to", baseTime.Add(-time.Millisecond), nonUTC, ErrTimestampNotUTC},

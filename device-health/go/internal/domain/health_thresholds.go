@@ -1,0 +1,44 @@
+package domain
+
+import "time"
+
+// A HealthThreshold stores the settings for determining the health of a device.
+// A reading value exactly at any of the thresholds is okay.
+// A device with a temperature strictly below the minimumTemperature is unhealthy.
+// A device with a temperature strictly above the maximumTemperature is unhealthy.
+// A device with a most current reading strictly older than offlineThreshold is offline.
+type HealthThreshold struct {
+	minimumTemperature Temperature
+	maximumTemperature Temperature
+	offlineThreshold   time.Duration
+}
+
+// NewHealthThreshold creates and returns a HealthThreshold object.
+// The temperatures are validated to not be in descending order.
+// The offlineDurationSeconds must be positive.
+// Returns ErrInvertedTemperatureRange when the minimum temperature is greater than the maximum temperature.
+// Returns ErrNonPositivePeriod when the offlineDurationSeconds is less than or equal to zero.
+func NewHealthThreshold(minimumTemperature Temperature, maximumTemperature Temperature, offlineThresholdSeconds int) (HealthThreshold, error) {
+	if minimumTemperature.Value() > maximumTemperature.Value() {
+		return HealthThreshold{}, ErrInvertedTemperatureRange
+	}
+	if offlineThresholdSeconds <= 0 {
+		return HealthThreshold{}, ErrNonPositivePeriod
+	}
+	return HealthThreshold{
+		minimumTemperature: minimumTemperature,
+		maximumTemperature: maximumTemperature,
+		offlineThreshold:   time.Second * time.Duration(offlineThresholdSeconds),
+	}, nil
+}
+
+// MinimumTemperature returns the minimum temperature of the HealthThreshold's range
+func (h HealthThreshold) MinimumTemperature() Temperature { return h.minimumTemperature }
+
+// MaximumTemperature returns the maximum temperature of the HealthThreshold's range
+func (h HealthThreshold) MaximumTemperature() Temperature { return h.maximumTemperature }
+
+// OfflineThreshold returns the offlineThreshold setting of the HealthThreshold object.
+// A device is not offline when the age of the most current reading is exactly equal to the threshold.
+// A device becomes offline when the most current reading is older than the threshold
+func (h HealthThreshold) OfflineThreshold() time.Duration { return h.offlineThreshold }

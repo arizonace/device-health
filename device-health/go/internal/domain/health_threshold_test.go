@@ -1,0 +1,53 @@
+package domain
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestNewHealthThreshold(t *testing.T) {
+	cases := []struct {
+		name    string
+		minimum Temperature
+		maximum Temperature
+		seconds int
+		wantErr error
+	}{
+		{"Good Threshold", goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds, nil},
+		{"Equal Temperatures", goodMinimumTemperature, goodMinimumTemperature, goodOfflineThresholdSeconds, nil},
+		{"Inverted Temperatures", goodMaximumTemperature, goodMinimumTemperature, goodOfflineThresholdSeconds, ErrInvertedTemperatureRange},
+		{"Zero Temperatures", explicitZeroTemperature, explicitZeroTemperature, goodOfflineThresholdSeconds, nil},
+		{"Shortest Period", goodMinimumTemperature, goodMaximumTemperature, 1, nil},
+		{"Zero Seconds", goodMinimumTemperature, goodMaximumTemperature, 0, ErrNonPositivePeriod},
+		{"Negative Seconds", goodMinimumTemperature, goodMaximumTemperature, -1, ErrNonPositivePeriod},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h, err := NewHealthThreshold(c.minimum, c.maximum, c.seconds)
+			if !errors.Is(c.wantErr, err) {
+				t.Fatalf("NewHealthThreshold() unexpected error %v, wantErr %v", err, c.wantErr)
+			}
+			if c.wantErr == nil {
+				if h.MinimumTemperature() != c.minimum {
+					t.Errorf("Wrong minimum temperature, expected %v got %v", c.minimum, h.MinimumTemperature())
+				}
+				if h.MaximumTemperature() != c.maximum {
+					t.Errorf("Wrong maximum temperature, expected %v got %v", c.maximum, h.MaximumTemperature())
+				}
+				expectedThreshold := time.Second * time.Duration(c.seconds)
+				if expectedThreshold != h.OfflineThreshold() {
+					t.Errorf("Wrong offline threshold, expected %v got %v", expectedThreshold, h.OfflineThreshold())
+				}
+			}
+		})
+	}
+}
+
+func TestHealthThreshold_ValueEquality(t *testing.T) {
+	a, _ := NewHealthThreshold(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+	b, _ := NewHealthThreshold(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+	if a != b {
+		t.Error("HealthThreshold objects constructed equally do not compare equal")
+	}
+}

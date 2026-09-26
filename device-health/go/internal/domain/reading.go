@@ -17,9 +17,6 @@ type Reading struct {
 
 // NewReading constructs a Reading from a pre-validated DeviceName, Temperature, and Timestamp.
 // Returns ErrEmptyArgument when DeviceName is empty.
-// Returns ErrInvalidDeviceName when the DeviceName does not match the published format.
-// Returns ErrNonFiniteTemperature from NewTemperature when the input is not a valid finite number.
-// Returns ErrTimestampNotUTC from NewTimestamp when the input is not in UTC.
 func NewReading(readingID int64, deviceName DeviceName, temperature Temperature, timestamp Timestamp) (Reading, error) {
 	if (deviceName == DeviceName{}) {
 		return Reading{}, ErrEmptyArgument

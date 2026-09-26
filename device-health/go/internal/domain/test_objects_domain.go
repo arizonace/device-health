@@ -12,6 +12,8 @@ var goodTempVal = 42.5
 var defaultTemperature = Temperature{}
 var goodTemperature, _ = NewTemperature(goodTempVal)
 var explicitZeroTemperature, _ = NewTemperature(0)
+var goodMinimumTemperature, _ = NewTemperature(0)
+var goodMaximumTemperature, _ = NewTemperature(100)
 
 var defaultTime = time.Time{}
 var goodTime = time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.UTC)
@@ -21,3 +23,5 @@ var defaultTimestamp = Timestamp{}
 var timestampFromDefaultTime, _ = NewTimestamp(defaultTime)
 var timestampFromExplicitZerosUtc, _ = NewTimestamp(explicitAllZerosUtc)
 var goodTimestamp, _ = NewTimestamp(goodTime)
+
+var goodOfflineThresholdSeconds = 300
