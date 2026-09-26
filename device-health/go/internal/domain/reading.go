@@ -49,14 +49,14 @@ func NewReadingFromData(readingID int64, deviceName string, temperature float64,
 	return NewReading(readingID, device, validatedTemperature, validatedTimestamp)
 }
 
-// NewReadingFromDb constructs a Reading with data from the fields of a database record.
+// NewReadingFromDbNoError constructs a Reading with data from the fields of a database record.
 // It normalizes all fields before calling NewReadingFromData and always returns a Reading.
-func NewReadingFromDb(readingID int64, deviceName string, temperature float64, timestamp time.Time) Reading {
+func NewReadingFromDbNoError(readingID int64, deviceName string, temperature float64, timestamp time.Time) Reading {
 	if math.IsNaN(temperature) || math.IsInf(temperature, 0) {
 		temperature = -math.MaxFloat64
 	}
 	if !IsValidDeviceName(deviceName) {
-		deviceName = "invalid-device"
+		deviceName = "invalid-device-name"
 	}
 	reading, _ := NewReadingFromData(readingID, deviceName, temperature, timestamp.UTC())
 	return reading
