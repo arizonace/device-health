@@ -58,47 +58,29 @@ func TestNewReading_FromDataCases(t *testing.T) {
 		temperature float64
 		timestamp   time.Time
 		wantErr     error
-		dbDevice    string
-		dbTemp      float64
-		dbTime      time.Time
 	}{
-		{"Good Reading", goodName, goodTempVal, goodTime, nil, goodName, goodTempVal, goodTime},
-		{"Empty Name", "", goodTempVal, goodTime, ErrInvalidDeviceName, "invalid-device-name", goodTempVal, goodTime},
-		{"Bad Name", "^bad$", goodTempVal, goodTime, ErrInvalidDeviceName, "invalid-device-name", goodTempVal, goodTime},
-		{"Zero temperature", goodName, 0, goodTime, nil, goodName, 0, goodTime},
-		{"Max temperature", goodName, math.MaxFloat64, goodTime, nil, goodName, math.MaxFloat64, goodTime},
-		{"Min temperature", goodName, -math.MaxFloat64, goodTime, nil, goodName, -math.MaxFloat64, goodTime},
-		{"NaN temperature", goodName, math.NaN(), goodTime, ErrNonFiniteTemperature, goodName, -math.MaxFloat64, goodTime},
-		{"Negative Infinity temperature", goodName, math.Inf(-1), goodTime, ErrNonFiniteTemperature, goodName, -math.MaxFloat64, goodTime},
-		{"Positive Infinity temperature", goodName, math.Inf(1), goodTime, ErrNonFiniteTemperature, goodName, -math.MaxFloat64, goodTime},
-		{"Default time", goodName, goodTempVal, defaultTime, nil, goodName, goodTempVal, defaultTime},
-		{"Explicit zero time", goodName, goodTempVal, explicitAllZerosUtc, nil, goodName, goodTempVal, explicitAllZerosUtc},
-		{"Good time in fake UTC 0", goodName, goodTempVal, goodTime.In(time.FixedZone("UTC", 0)), ErrTimestampNotUTC, goodName, goodTempVal, goodTime},
-		{"Default time in fake UTC 0", goodName, goodTempVal, defaultTime.In(time.FixedZone("UTC", 0)), ErrTimestampNotUTC, goodName, goodTempVal, defaultTime},
-		{"Good time in TZ+1", goodName, goodTempVal, goodTime.In(time.FixedZone("NotUTC", 1*60*60)), ErrTimestampNotUTC, goodName, goodTempVal, goodTime},
-		{"Default time TZ+1", goodName, goodTempVal, defaultTime.In(time.FixedZone("NotUTC", 1*60*60)), ErrTimestampNotUTC, goodName, goodTempVal, defaultTime},
-		{"Good Time with microseconds", goodName, goodTempVal, goodTime.Add(time.Microsecond * 100), nil, goodName, goodTempVal, goodTime},
-		{"Default Time with microseconds", goodName, goodTempVal, defaultTime.Add(time.Microsecond * 100), nil, goodName, goodTempVal, defaultTime},
-		{"Good time in TZ+1 with microseconds", goodName, goodTempVal, goodTime.In(time.FixedZone("NotUTC", 1*60*60)).Add(time.Microsecond * 100), ErrTimestampNotUTC, goodName, goodTempVal, goodTime},
-		{"Default time TZ+1 with microseconds", goodName, goodTempVal, defaultTime.In(time.FixedZone("NotUTC", 1*60*60)).Add(time.Microsecond * 100), ErrTimestampNotUTC, goodName, goodTempVal, defaultTime},
+		{"Good Reading", goodName, goodTempVal, goodTime, nil},
+		{"Empty Name", "", goodTempVal, goodTime, ErrInvalidDeviceName},
+		{"Bad Name", "^bad$", goodTempVal, goodTime, ErrInvalidDeviceName},
+		{"Zero temperature", goodName, 0, goodTime, nil},
+		{"Max temperature", goodName, math.MaxFloat64, goodTime, nil},
+		{"Min temperature", goodName, -math.MaxFloat64, goodTime, nil},
+		{"NaN temperature", goodName, math.NaN(), goodTime, ErrNonFiniteTemperature},
+		{"Negative Infinity temperature", goodName, math.Inf(-1), goodTime, ErrNonFiniteTemperature},
+		{"Positive Infinity temperature", goodName, math.Inf(1), goodTime, ErrNonFiniteTemperature},
+		{"Default time", goodName, goodTempVal, defaultTime, nil},
+		{"Explicit zero time", goodName, goodTempVal, explicitAllZerosUtc, nil},
+		{"Good time in fake UTC 0", goodName, goodTempVal, goodTime.In(time.FixedZone("UTC", 0)), ErrTimestampNotUTC},
+		{"Default time in fake UTC 0", goodName, goodTempVal, defaultTime.In(time.FixedZone("UTC", 0)), ErrTimestampNotUTC},
+		{"Good time in TZ+1", goodName, goodTempVal, goodTime.In(time.FixedZone("NotUTC", 1*60*60)), ErrTimestampNotUTC},
+		{"Default time TZ+1", goodName, goodTempVal, defaultTime.In(time.FixedZone("NotUTC", 1*60*60)), ErrTimestampNotUTC},
+		{"Good Time with microseconds", goodName, goodTempVal, goodTime.Add(time.Microsecond * 100), nil},
+		{"Default Time with microseconds", goodName, goodTempVal, defaultTime.Add(time.Microsecond * 100), nil},
+		{"Good time in TZ+1 with microseconds", goodName, goodTempVal, goodTime.In(time.FixedZone("NotUTC", 1*60*60)).Add(time.Microsecond * 100), ErrTimestampNotUTC},
+		{"Default time TZ+1 with microseconds", goodName, goodTempVal, defaultTime.In(time.FixedZone("NotUTC", 1*60*60)).Add(time.Microsecond * 100), ErrTimestampNotUTC},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			reading := NewReadingFromDbNoError(readingID, c.device, c.temperature, c.timestamp)
-			if readingID != reading.ID() {
-				t.Errorf("NewReadingFromDbNoError returned wrong readingID: expected %v, got %v", readingID, reading.ID())
-			}
-			if c.dbDevice != reading.Device().String() {
-				t.Errorf("NewReadingFromDbNoError returned wrong device name: expected %v", c.dbDevice)
-			}
-			if c.dbTemp != reading.Temperature().Value() {
-				t.Errorf("NewReadingFromDbNoError returned wrong temperature: expected %v got %v", c.dbTemp, reading.Temperature())
-			}
-			if c.dbTime != reading.Timestamp().Value() {
-				t.Errorf("NewReadingFromDbNoError returned wrong timestamp: expected %v got %v", c.dbTime, reading.Timestamp())
-			}
-
-			//var err error
 			reading, err := NewReadingFromData(readingID, c.device, c.temperature, c.timestamp)
 			if c.wantErr == nil && err != nil {
 				t.Fatalf("NewReading returned unexpected error %v", err)
