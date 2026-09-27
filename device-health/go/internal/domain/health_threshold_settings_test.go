@@ -46,6 +46,21 @@ func TestNewHealthThresholds(t *testing.T) {
 	}
 }
 
+func TestEvaluateDeviceHealth_WithHealthThresholdSettings(t *testing.T) {
+	goodSettings, err := NewHealthThresholdSettings(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+	if err != nil {
+		t.Fatalf("NewHealthThresholdSettings() unexpected error: %v", err)
+	}
+	goodReading, err := NewReading(readingID, goodDeviceName, goodTemperature, goodTimestamp)
+	if err != nil {
+		t.Fatalf("Error %v creating reading for functional settings test.", err)
+	}
+	deviceHealth := EvaluateDeviceHealth(goodTimestamp, &goodReading, goodSettings)
+	if deviceHealth.Status() != HEALTHY {
+		t.Errorf("Wrong health status %v instead of HEALTHY", deviceHealth.Status())
+	}
+}
+
 func TestHealthThresholds_ValueEquality(t *testing.T) {
 	a, _ := NewHealthThresholdSettings(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
 	b, _ := NewHealthThresholdSettings(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)

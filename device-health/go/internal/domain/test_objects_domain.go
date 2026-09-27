@@ -13,12 +13,14 @@ var defaultDeviceName = DeviceName{}
 var goodDeviceName, _ = NewDeviceName(goodName)
 
 const goodTempVal = 42.5
+const goodMinTempVal = 0.0
+const goodMaxTempVal = 100.0
 
 var defaultTemperature = Temperature{}
 var goodTemperature, _ = NewTemperature(goodTempVal)
 var explicitZeroTemperature, _ = NewTemperature(0)
-var goodMinimumTemperature, _ = NewTemperature(0)
-var goodMaximumTemperature, _ = NewTemperature(100)
+var goodMinimumTemperature, _ = NewTemperature(goodMinTempVal)
+var goodMaximumTemperature, _ = NewTemperature(goodMaxTempVal)
 
 var defaultTime = time.Time{}
 var goodTime = time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.UTC)

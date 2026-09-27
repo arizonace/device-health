@@ -16,13 +16,13 @@ func TestEvaluateDeviceHealth_UnknownDevice(t *testing.T) {
 }
 
 func TestEvaluateDeviceHealth_AgainstGoodThreshold(t *testing.T) {
-	tooCold := goodMinimumTemperature.Value() - 1 // just below the minimum
-	borderLineCold := goodMinimumTemperature.Value()
-	almostTooCold := goodMinimumTemperature.Value() + 1 // just above the minimum
-	tooHot := goodMaximumTemperature.Value() + 1        // just above the maximum
-	borderLineHot := goodMaximumTemperature.Value()
-	almostTooHot := goodMaximumTemperature.Value() - 1 // just below the maximum
-	tooOld := goodOfflineThresholdSeconds + 1          // just over the age limit
+	tooCold := goodMinTempVal - 1 // just below the minimum
+	borderLineCold := goodMinTempVal
+	almostTooCold := goodMinTempVal + 1 // just above the minimum
+	tooHot := goodMaxTempVal + 1        // just above the maximum
+	borderLineHot := goodMaxTempVal
+	almostTooHot := goodMaxTempVal - 1        // just below the maximum
+	tooOld := goodOfflineThresholdSeconds + 1 // just over the age limit
 
 	cases := []struct {
 		name        string
