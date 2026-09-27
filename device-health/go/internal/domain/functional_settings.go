@@ -8,7 +8,7 @@ import (
 type StationName = DeviceName
 
 // FunctionalSettings are the settings that the service operates by, including the HealthThresholdSettings.
-// FunctionalSettings implicitly implements HealthThresholdsInterface.
+// FunctionalSettings implicitly implements HealthThresholds.
 type FunctionalSettings struct {
 	minimumTemperature   Temperature
 	maximumTemperature   Temperature

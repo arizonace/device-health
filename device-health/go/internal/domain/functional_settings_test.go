@@ -82,3 +82,17 @@ func TestEvaluateDeviceHealth_WithFunctionalSettings(t *testing.T) {
 		t.Errorf("Wrong health status %v instead of HEALTHY", deviceHealth.Status())
 	}
 }
+
+func TestFunctionalSettings_ValueEquality(t *testing.T) {
+	a, err := NewFunctionalSettingsFromData(goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true)
+	if err != nil {
+		t.Fatalf("NewFunctionalSettingsFromData() unexpected error: %v", err)
+	}
+	b, err := NewFunctionalSettingsFromData(goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true)
+	if err != nil {
+		t.Fatalf("NewFunctionalSettingsFromData() unexpected error: %v", err)
+	}
+	if a != b {
+		t.Error("FunctionalSettings constructed equally do not compare equal.")
+	}
+}
