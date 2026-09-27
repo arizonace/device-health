@@ -18,17 +18,29 @@ func TestNewFunctionalSettingsFromData(t *testing.T) {
 		logSanitizedContent bool
 		wantErr             error
 	}{
-		{"Good Settings", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, goodLogSanitizedContent, nil},
-		{"Inverted Temperatures", goodMaximumTemperature.Value(), goodMinimumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, goodLogSanitizedContent, ErrInvertedTemperatureRange},
-		{"NaN Min Temperature", math.NaN(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, goodLogSanitizedContent, ErrNonFiniteTemperature},
-		{"NaN Max Temperature", goodMinimumTemperature.Value(), math.NaN(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, goodLogSanitizedContent, ErrNonFiniteTemperature},
-		{"Zero Offline Threshold", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), 0, goodPostingPeriodSeconds, goodStationIDValue, goodLogSanitizedContent, ErrNonPositivePeriod},
-		{"Zero Posting Period", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, 0, goodStationIDValue, goodLogSanitizedContent, ErrNonPositivePeriod},
-		{"Empty Station Identifier", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, "", goodLogSanitizedContent, ErrInvalidStationIdentifier},
+		{"Good Settings", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, nil},
+		{"False LogSanitizedContent", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, false, nil},
+		{"Inverted Temperatures", goodMaximumTemperature.Value(), goodMinimumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrInvertedTemperatureRange},
+		{"NaN Min Temperature", math.NaN(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonFiniteTemperature},
+		{"Neg Inf Min Temperature", math.Inf(-1), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonFiniteTemperature},
+		{"Pos Inv Min Temperature", math.Inf(1), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonFiniteTemperature},
+		{"NaN Max Temperature", goodMinimumTemperature.Value(), math.NaN(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonFiniteTemperature},
+		{"Neg Inf Max Temperature", goodMinimumTemperature.Value(), math.Inf(-1), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonFiniteTemperature},
+		{"Pos Inf Max Temperature", goodMinimumTemperature.Value(), math.Inf(1), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonFiniteTemperature},
+		{"Max Temperature Extremes", -math.MaxFloat64, math.MaxFloat64, goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, nil},
+		{"Equal Zero Temperatures", 0, 0, goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, nil},
+		{"Zero Offline Threshold", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), 0, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonPositivePeriod},
+		{"Negative Offline Threshold", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), -1, goodPostingPeriodSeconds, goodStationIDValue, true, ErrNonPositivePeriod},
+		{"Max Offline Threshold", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), maxOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true, nil},
+		{"Overflow Offline Threshold", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), maxOfflineThresholdSeconds + 1, goodPostingPeriodSeconds, goodStationIDValue, true, ErrPeriodOverflow},
+		{"Zero Posting Period", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, 0, goodStationIDValue, true, ErrNonPositivePeriod},
+		{"Negative Posting Period", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, -1, goodStationIDValue, true, ErrNonPositivePeriod},
+		{"Empty Station Identifier", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, "", true, ErrInvalidStationIdentifier},
+		{"Bad Station Identifier", goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, "^bad-name$", true, ErrInvalidStationIdentifier},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			actual, err := NewFunctionalSettingsFromData(c.minimum, c.maximum, c.OfflineThreshold(), c.postingPeriod, c.stationIdentifier, c.logSanitizedContent)
+			actual, err := NewFunctionalSettingsFromData(c.minimum, c.maximum, c.offlineThreshold, c.postingPeriod, c.stationIdentifier, c.logSanitizedContent)
 			if !errors.Is(err, c.wantErr) {
 				t.Fatalf("NewFunctionalSettingsFromData() unexpected error: %v, instead of: %v", err, c.wantErr)
 			}
@@ -49,7 +61,7 @@ func TestNewFunctionalSettingsFromData(t *testing.T) {
 					t.Errorf("Wrong station identifier %v instead of %v ", actual.StationIdentifier().String(), c.stationIdentifier)
 				}
 				if c.logSanitizedContent != actual.LogSanitizedContent() {
-					t.Errorf("Wrong LogSanitizedContnt %v instead of %v ", c.logSanitizedContent, actual.LogSanitizedContent())
+					t.Errorf("Wrong LogSanitizedContent %v instead of %v ", c.logSanitizedContent, actual.LogSanitizedContent())
 				}
 			}
 		})
@@ -57,7 +69,7 @@ func TestNewFunctionalSettingsFromData(t *testing.T) {
 }
 
 func TestEvaluateDeviceHealth_WithFunctionalSettings(t *testing.T) {
-	goodSettings, err := NewFunctionalSettingsFromData(goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, goodLogSanitizedContent)
+	goodSettings, err := NewFunctionalSettingsFromData(goodMinimumTemperature.Value(), goodMaximumTemperature.Value(), goodOfflineThresholdSeconds, goodPostingPeriodSeconds, goodStationIDValue, true)
 	if err != nil {
 		t.Fatalf("NewFunctionalSettingsFromData() unexpected error: %v", err)
 	}

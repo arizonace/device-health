@@ -4,13 +4,16 @@ import (
 	"time"
 )
 
-var readingID = int64(0)
+const readingID = int64(0)
 
-var goodName = "test-device"
+const goodName = "test-device"
+
 var defaultDeviceName = DeviceName{}
+
 var goodDeviceName, _ = NewDeviceName(goodName)
 
-var goodTempVal = 42.5
+const goodTempVal = 42.5
+
 var defaultTemperature = Temperature{}
 var goodTemperature, _ = NewTemperature(goodTempVal)
 var explicitZeroTemperature, _ = NewTemperature(0)
@@ -26,11 +29,12 @@ var timestampFromDefaultTime, _ = NewTimestamp(defaultTime)
 var timestampFromExplicitZerosUtc, _ = NewTimestamp(explicitAllZerosUtc)
 var goodTimestamp, _ = NewTimestamp(goodTime)
 
-var goodOfflineThresholdSeconds = 300
+const goodOfflineThresholdSeconds = 300
+
 var goodHealthThresholds, _ = NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
 
 // ageAndTempTestReading returns a test reading using readingID, goodDeviceName,
-// a temperature made fromm temperatureValue, and a timestamp based on goodTime and age.
+// a temperature made from temperatureValue, and a timestamp based on goodTime and age.
 func ageAndTempTestReading(ageInSeconds int, temperatureValue float64) Reading {
 	temperature, _ := NewTemperature(temperatureValue)
 	timestamp, _ := NewTimestamp(goodTime.Add(-time.Duration(ageInSeconds) * time.Second))
@@ -38,7 +42,6 @@ func ageAndTempTestReading(ageInSeconds int, temperatureValue float64) Reading {
 	return reading
 }
 
-var goodPostingPeriodSeconds = 60
+const goodPostingPeriodSeconds = 60
 
-var goodStationIDValue = "test-station"
-var goodLogSanitizedContent = true
+const goodStationIDValue = "test-station"
