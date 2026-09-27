@@ -31,7 +31,7 @@ var goodTimestamp, _ = NewTimestamp(goodTime)
 
 const goodOfflineThresholdSeconds = 300
 
-var goodHealthThresholds, _ = NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+var goodHealthThresholds, _ = NewHealthThresholdSettings(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
 
 // ageAndTempTestReading returns a test reading using readingID, goodDeviceName,
 // a temperature made from temperatureValue, and a timestamp based on goodTime and age.

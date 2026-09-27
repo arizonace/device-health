@@ -58,8 +58,8 @@ func TestEvaluateDeviceHealth_AgainstGoodThreshold(t *testing.T) {
 }
 
 func TestEvaluateDeviceHealth_AgainstTightTemperatureThresholds(t *testing.T) {
-	// Make a HealthThresholds using equal temperatures and minimum period
-	threshold, _ := NewHealthThresholds(goodTemperature, goodTemperature, 1)
+	// Make a HealthThresholdSettings using equal temperatures and minimum period
+	threshold, _ := NewHealthThresholdSettings(goodTemperature, goodTemperature, 1)
 	reading := ageAndTempTestReading(0, goodTemperature.Value())
 	actual := EvaluateDeviceHealth(goodTimestamp, &reading, threshold)
 	if actual.status != HEALTHY {
@@ -83,8 +83,8 @@ func TestEvaluateDeviceHealth_AgainstTightTimeThresholds(t *testing.T) {
 		t.Errorf("Failed to create reading for EvaluateDeviceHealth test. %v", err)
 	}
 
-	// Make a HealthThresholds with a 1 second offline threshold
-	threshold, _ := NewHealthThresholds(goodTemperature, goodTemperature, 1)
+	// Make a HealthThresholdSettings with a 1 second offline threshold
+	threshold, _ := NewHealthThresholdSettings(goodTemperature, goodTemperature, 1)
 	if err != nil {
 		t.Errorf("Failed to create threshold for EvaluateDeviceHealth test. %v", err)
 	}

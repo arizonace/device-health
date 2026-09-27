@@ -26,9 +26,9 @@ func TestNewHealthThresholds(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h, err := NewHealthThresholds(c.minimum, c.maximum, c.seconds)
+			h, err := NewHealthThresholdSettings(c.minimum, c.maximum, c.seconds)
 			if !errors.Is(err, c.wantErr) {
-				t.Fatalf("NewHealthThresholds() unexpected error %v, wantErr %v", err, c.wantErr)
+				t.Fatalf("NewHealthThresholdSettings() unexpected error %v, wantErr %v", err, c.wantErr)
 			}
 			if c.wantErr == nil {
 				if h.MinimumTemperature() != c.minimum {
@@ -47,9 +47,9 @@ func TestNewHealthThresholds(t *testing.T) {
 }
 
 func TestHealthThresholds_ValueEquality(t *testing.T) {
-	a, _ := NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
-	b, _ := NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+	a, _ := NewHealthThresholdSettings(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+	b, _ := NewHealthThresholdSettings(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
 	if a != b {
-		t.Error("HealthThresholds objects constructed equally do not compare equal")
+		t.Error("HealthThresholdSettings objects constructed equally do not compare equal")
 	}
 }
