@@ -11,15 +11,15 @@ type DeviceHealth struct {
 
 // EvaluateDeviceHealth evaluates the current reading for a device against the age and temperature thresholds
 // It returns a DeviceHealth object with the status and, if present, the reading on which the status is based.
-func EvaluateDeviceHealth(now Timestamp, current *Reading, thresholds HealthThreshold) DeviceHealth {
+func EvaluateDeviceHealth(now Timestamp, current *Reading, thresholds HealthThresholdInterface) DeviceHealth {
 	if current == nil {
 		return DeviceHealth{status: UNKNOWN, lastReadingIfKnown: nil}
 	}
 	age := now.Value().Sub(current.timestamp.Value())
-	if age > thresholds.offlineThreshold {
+	if age > thresholds.OfflineThreshold() {
 		return DeviceHealth{status: OFFLINE, lastReadingIfKnown: current}
 	}
-	if current.Temperature().Value() >= thresholds.minimumTemperature.Value() && current.Temperature().Value() <= thresholds.maximumTemperature.Value() {
+	if current.Temperature().Value() >= thresholds.MinimumTemperature().Value() && current.Temperature().Value() <= thresholds.MaximumTemperature().Value() {
 		return DeviceHealth{status: HEALTHY, lastReadingIfKnown: current}
 	} else {
 		return DeviceHealth{status: UNHEALTHY, lastReadingIfKnown: current}
