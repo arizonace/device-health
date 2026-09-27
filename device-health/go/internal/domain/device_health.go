@@ -25,3 +25,9 @@ func EvaluateDeviceHealth(now Timestamp, current *Reading, thresholds HealthThre
 		return DeviceHealth{status: UNHEALTHY, lastReadingIfKnown: current}
 	}
 }
+
+// Status represents the health status of the device at the reading
+func (h DeviceHealth) Status() HealthStatus { return h.status }
+
+// LastReading returns the reading on which Status is based, if there is one.
+func (h DeviceHealth) LastReading() *Reading { return h.lastReadingIfKnown }
