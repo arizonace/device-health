@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-type HealthThresholdInterface interface {
+type HealthThresholdsInterface interface {
 	MinimumTemperature() Temperature
 	MaximumTemperature() Temperature
 	OfflineThreshold() time.Duration

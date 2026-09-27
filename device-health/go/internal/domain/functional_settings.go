@@ -24,7 +24,7 @@ func NewFunctionalSettingsFromData(minimum, maximum float64, offlineThresholdSec
 	if err != nil {
 		return FunctionalSettings{}, err
 	}
-	thresholds, err := NewHealthThreshold(minimumTemperature, maximumTemperature, offlineThresholdSeconds)
+	thresholds, err := NewHealthThresholds(minimumTemperature, maximumTemperature, offlineThresholdSeconds)
 	if err != nil {
 		return FunctionalSettings{}, err
 	}

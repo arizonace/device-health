@@ -6,7 +6,7 @@ import (
 )
 
 func TestEvaluateDeviceHealth_UnknownDevice(t *testing.T) {
-	actual := EvaluateDeviceHealth(goodTimestamp, nil, goodHealthThreshold)
+	actual := EvaluateDeviceHealth(goodTimestamp, nil, goodHealthThresholds)
 	if actual.status != UNKNOWN {
 		t.Errorf("Got unexpected status: %v instead of UNKNOWN", actual.status)
 	}
@@ -46,7 +46,7 @@ func TestEvaluateDeviceHealth_AgainstGoodThreshold(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			reading := ageAndTempTestReading(c.ageSeconds, c.temperature)
-			actual := EvaluateDeviceHealth(goodTimestamp, &reading, goodHealthThreshold)
+			actual := EvaluateDeviceHealth(goodTimestamp, &reading, goodHealthThresholds)
 			if actual.status != c.wantStatus {
 				t.Errorf("Got unexpected status: %v instead of %v", actual.status, c.wantStatus)
 			}
@@ -58,8 +58,8 @@ func TestEvaluateDeviceHealth_AgainstGoodThreshold(t *testing.T) {
 }
 
 func TestEvaluateDeviceHealth_AgainstTightTemperatureThresholds(t *testing.T) {
-	// Make a HealthThreshold using equal temperatures and minimum period
-	threshold, _ := NewHealthThreshold(goodTemperature, goodTemperature, 1)
+	// Make a HealthThresholds using equal temperatures and minimum period
+	threshold, _ := NewHealthThresholds(goodTemperature, goodTemperature, 1)
 	reading := ageAndTempTestReading(0, goodTemperature.Value())
 	actual := EvaluateDeviceHealth(goodTimestamp, &reading, threshold)
 	if actual.status != HEALTHY {
@@ -83,8 +83,8 @@ func TestEvaluateDeviceHealth_AgainstTightTimeThresholds(t *testing.T) {
 		t.Errorf("Failed to create reading for EvaluateDeviceHealth test. %v", err)
 	}
 
-	// Make a HealthThreshold with a 1 second offline threshold
-	threshold, _ := NewHealthThreshold(goodTemperature, goodTemperature, 1)
+	// Make a HealthThresholds with a 1 second offline threshold
+	threshold, _ := NewHealthThresholds(goodTemperature, goodTemperature, 1)
 	if err != nil {
 		t.Errorf("Failed to create threshold for EvaluateDeviceHealth test. %v", err)
 	}

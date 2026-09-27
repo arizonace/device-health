@@ -27,7 +27,7 @@ var timestampFromExplicitZerosUtc, _ = NewTimestamp(explicitAllZerosUtc)
 var goodTimestamp, _ = NewTimestamp(goodTime)
 
 var goodOfflineThresholdSeconds = 300
-var goodHealthThreshold, _ = NewHealthThreshold(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+var goodHealthThresholds, _ = NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
 
 // ageAndTempTestReading returns a test reading using readingID, goodDeviceName
 // temperature made fromm temperatureValue, and timestamp based on goodTime and age.

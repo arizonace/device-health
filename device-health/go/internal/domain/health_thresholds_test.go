@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestNewHealthThreshold(t *testing.T) {
+func TestNewHealthThresholds(t *testing.T) {
 	cases := []struct {
 		name    string
 		minimum Temperature
@@ -26,9 +26,9 @@ func TestNewHealthThreshold(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			h, err := NewHealthThreshold(c.minimum, c.maximum, c.seconds)
+			h, err := NewHealthThresholds(c.minimum, c.maximum, c.seconds)
 			if !errors.Is(err, c.wantErr) {
-				t.Fatalf("NewHealthThreshold() unexpected error %v, wantErr %v", err, c.wantErr)
+				t.Fatalf("NewHealthThresholds() unexpected error %v, wantErr %v", err, c.wantErr)
 			}
 			if c.wantErr == nil {
 				if h.MinimumTemperature() != c.minimum {
@@ -46,10 +46,10 @@ func TestNewHealthThreshold(t *testing.T) {
 	}
 }
 
-func TestHealthThreshold_ValueEquality(t *testing.T) {
-	a, _ := NewHealthThreshold(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
-	b, _ := NewHealthThreshold(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+func TestHealthThresholds_ValueEquality(t *testing.T) {
+	a, _ := NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+	b, _ := NewHealthThresholds(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
 	if a != b {
-		t.Error("HealthThreshold objects constructed equally do not compare equal")
+		t.Error("HealthThresholds objects constructed equally do not compare equal")
 	}
 }
