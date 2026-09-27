@@ -21,11 +21,13 @@ func TestNewHealthThreshold(t *testing.T) {
 		{"Shortest Period", goodMinimumTemperature, goodMaximumTemperature, 1, nil},
 		{"Zero Seconds", goodMinimumTemperature, goodMaximumTemperature, 0, ErrNonPositivePeriod},
 		{"Negative Seconds", goodMinimumTemperature, goodMaximumTemperature, -1, ErrNonPositivePeriod},
+		{"Max Seconds", goodMinimumTemperature, goodMaximumTemperature, maxOfflineThresholdSeconds, nil},
+		{"Overflow Seconds", goodMinimumTemperature, goodMaximumTemperature, maxOfflineThresholdSeconds + 1, ErrPeriodOverflow},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			h, err := NewHealthThreshold(c.minimum, c.maximum, c.seconds)
-			if !errors.Is(c.wantErr, err) {
+			if !errors.Is(err, c.wantErr) {
 				t.Fatalf("NewHealthThreshold() unexpected error %v, wantErr %v", err, c.wantErr)
 			}
 			if c.wantErr == nil {

@@ -7,10 +7,17 @@ type HealthStatus int
 
 // Define the enum values using iota.
 const (
-	UNKNOWN   HealthStatus = iota // 0
-	OFFLINE                       // 1
-	UNHEALTHY                     // 2
-	HEALTHY                       // 3
+	// UNKNOWN means no reading was found for the device
+	UNKNOWN HealthStatus = iota // 0
+
+	// OFFLINE means the most recent reading is older than the offline threshold
+	OFFLINE // 1
+
+	// UNHEALTHY means the current reading has a temperature outside the healthy limits
+	UNHEALTHY // 2
+
+	// HEALTHY means the current reading has a temperature at or within the healthy limits
+	HEALTHY // 3
 )
 
 // String implements the fmt.Stringer interface so it prints text instead of numbers.

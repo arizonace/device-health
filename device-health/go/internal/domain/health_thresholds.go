@@ -1,6 +1,11 @@
 package domain
 
-import "time"
+import (
+	"math"
+	"time"
+)
+
+const maxOfflineThresholdSeconds = int(math.MaxInt64 / int64(time.Second))
 
 // A HealthThreshold stores the settings for determining the health of a device.
 // A reading value exactly at any of the thresholds is okay.
@@ -24,6 +29,9 @@ func NewHealthThreshold(minimumTemperature Temperature, maximumTemperature Tempe
 	}
 	if offlineThresholdSeconds <= 0 {
 		return HealthThreshold{}, ErrNonPositivePeriod
+	}
+	if offlineThresholdSeconds > maxOfflineThresholdSeconds {
+		return HealthThreshold{}, ErrPeriodOverflow
 	}
 	return HealthThreshold{
 		minimumTemperature: minimumTemperature,

@@ -1,6 +1,8 @@
 package domain
 
-import "time"
+import (
+	"time"
+)
 
 var readingID = int64(0)
 
@@ -25,3 +27,13 @@ var timestampFromExplicitZerosUtc, _ = NewTimestamp(explicitAllZerosUtc)
 var goodTimestamp, _ = NewTimestamp(goodTime)
 
 var goodOfflineThresholdSeconds = 300
+var goodHealthThreshold, _ = NewHealthThreshold(goodMinimumTemperature, goodMaximumTemperature, goodOfflineThresholdSeconds)
+
+// ageAndTempTestReading returns a test reading using readingID, goodDeviceName
+// temperature made fromm temperatureValue, and timestamp based on goodTime and age.
+func ageAndTempTestReading(ageInSeconds int, temperatureValue float64) Reading {
+	temperature, _ := NewTemperature(temperatureValue)
+	timestamp, _ := NewTimestamp(goodTime.Add(-time.Duration(ageInSeconds) * time.Second))
+	reading, _ := NewReading(readingID, goodDeviceName, temperature, timestamp)
+	return reading
+}
