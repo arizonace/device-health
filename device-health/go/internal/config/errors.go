@@ -3,10 +3,6 @@ package config
 import "errors"
 
 const errConfigLine = "on config line %d %w"
-const errConfigParseValue = "error %w on config line %d %w"
-const errInvalidConfigLine = "invalid config line %d %w"
-const errMissingConfigKey = "missing config key on line %d %w"
-const errEmptyConfigValue = "empty config value on line %d %w"
 const errDuplicateConfigKey = "duplicate config key on line %d %w"
 const errInvalidNumericConfigValue = "error %w parsing number on line %d %w"
 const errInvalidIntegerConfigValue = "error %w parsing integer on line %d %w"
