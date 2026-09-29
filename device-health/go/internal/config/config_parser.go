@@ -47,18 +47,6 @@ func lineKeyValue(line string, lineNumber int) (string, string, error) {
 	return key, value, nil
 }
 
-func parseFloat64(value string) (float64, error) {
-	return strconv.ParseFloat(value, 64)
-}
-
-func parseInt(value string) (int, error) {
-	return strconv.Atoi(value)
-}
-
-func parseBool(value string) (bool, error) {
-	return strconv.ParseBool(value)
-}
-
 func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 	minimumTemperature := math.NaN()
 	maximumTemperature := math.NaN()
@@ -85,25 +73,25 @@ func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 
 		switch key {
 		case "temperature_minimum":
-			minimumTemperature, err = parseFloat64(value)
+			minimumTemperature, err = strconv.ParseFloat(value, 64)
 			if err != nil {
 				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidNumericConfigValue, err, lineNumber, ErrInvalidNumericConfigValue)
 			}
 			break
 		case "temperature_maximum":
-			maximumTemperature, err = parseFloat64(value)
+			maximumTemperature, err = strconv.ParseFloat(value, 64)
 			if err != nil {
 				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidNumericConfigValue, err, lineNumber, ErrInvalidNumericConfigValue)
 			}
 			break
 		case "offline_threshold_seconds":
-			offlineThreshold, err = parseInt(value)
+			offlineThreshold, err = strconv.Atoi(value)
 			if err != nil {
 				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidIntegerConfigValue, err, lineNumber, ErrInvalidIntegerConfigValue)
 			}
 			break
 		case "posting_period_seconds":
-			postingPeriod, err = parseInt(value)
+			postingPeriod, err = strconv.Atoi(value)
 			if err != nil {
 				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidIntegerConfigValue, err, lineNumber, ErrInvalidIntegerConfigValue)
 			}
@@ -112,7 +100,7 @@ func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 			stationIdentifier = value
 			break
 		case "log_sanitized_content":
-			logSanitizedContent, err = parseBool(value)
+			logSanitizedContent, err = strconv.ParseBool(value)
 			if err != nil {
 				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidBoolConfigValue, err, lineNumber, ErrInvalidBoolConfigValue)
 			}
