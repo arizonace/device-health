@@ -1,10 +1,5 @@
 package config
 
-type namedConfigLine struct {
-	line string
-	name string
-	tags map[string]struct{}
-}
 type testLineScanner struct {
 	lines []string
 	index int
@@ -64,10 +59,22 @@ func setFromList(items []string) map[string]struct{} {
 	return set
 }
 
-func extractLines(configLines []namedConfigLine, skip map[string]struct{}, replacements map[string]string) []string {
+func filterTags(configLines []namedConfigLine, tags map[string]struct{}) []namedConfigLine {
+	filteredLines := make([]namedConfigLine, 0, len(configLines))
+	for _, configLine := range configLines {
+		if intersectCount(tags, configLine.tags) == 0 {
+			filteredLines = append(filteredLines, configLine)
+		}
+	}
+	return filteredLines
+}
+
+func buildConfig(skipList []string, filterList []string, replacements map[string]string, additions []string) []string {
+	configLines := filterTags(testConfig, setFromList(filterList))
+	skips := setFromList(skipList)
 	lines := make([]string, 0, len(configLines))
 	for _, configLine := range configLines {
-		if _, ok := skip[configLine.name]; ok {
+		if _, ok := skips[configLine.name]; ok {
 			continue
 		} else {
 			if replacement, found := replacements[configLine.name]; found {
@@ -77,15 +84,8 @@ func extractLines(configLines []namedConfigLine, skip map[string]struct{}, repla
 			}
 		}
 	}
-	return lines
-}
-
-func filterTags(configLines []namedConfigLine, tags map[string]struct{}) []namedConfigLine {
-	filteredLines := make([]namedConfigLine, 0, len(configLines))
-	for _, configLine := range configLines {
-		if intersectCount(tags, configLine.tags) == 0 {
-			filteredLines = append(filteredLines, configLine)
-		}
+	for _, addition := range additions {
+		lines = append(lines, addition)
 	}
-	return filteredLines
+	return lines
 }

@@ -1,7 +1,9 @@
 package config
 
 import (
+	"bufio"
 	"fmt"
+	"io"
 	"math"
 	"strconv"
 	"strings"
@@ -47,7 +49,24 @@ func lineKeyValue(line string, lineNumber int) (string, string, error) {
 	return key, value, nil
 }
 
-func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
+// ParseConfig parses the contents of a config file and if it is valid, returns a FunctionalSettings object,
+// otherwise it returns an error. See the documentation for the description of a properly formatted conf file.
+// It ignores comments, starting with `#` or `;` to the end of the line. A comment can appear after a setting
+// Whitespace around tokens is not significant.
+// Returns ErrInvalidConfigLine if the uncommented part of a line is not recognized as a key=value setting.
+// Returns ErrMissingConfigKey if there is no key before the equal sign
+// Returns ErrEmptyConfigValue if there is no value after the equal sign
+// For a correctly detected key=value setting, the following errors may occur
+// Returns ErrDuplicateConfigKey if a config key appears more than once in the file.
+// Returns ErrUnrecognizedConfigKey for an unrecognized key
+// Returns ErrParseFloatConfigValue if it failed to parse a floating point setting, i.e. one of the temperatures.
+// Returns ErrParseIntegerConfigValue if it failed to parse an integer setting, i.e. one of the periods in seconds.
+// Returns ErrParseBoolConfigValue if it failed to parse a bool setting, i.e. log sanitized content.
+// All the above errors include the line number of the offending text.
+// The errors below may happen after the whole file has been read.
+// Returns ErrMissingConfigKey if any of the required keys was not present.
+// Returns any error that can be returned by domain.NewFunctionalSettingsFromData for invalid settings.
+func ParseConfig(reader io.Reader) (domain.FunctionalSettings, error) {
 	minimumTemperature := math.NaN()
 	maximumTemperature := math.NaN()
 	offlineThreshold := 0
@@ -57,6 +76,7 @@ func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 	seenKeys := make(map[string]struct{})
 
 	lineNumber := 0
+	scanner := bufio.NewScanner(reader)
 	for scanner.Scan() {
 		lineNumber++
 		key, value, err := lineKeyValue(strings.TrimSpace(scanner.Text()), lineNumber)
@@ -67,7 +87,7 @@ func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 			continue
 		}
 		if _, alreadySeen := seenKeys[key]; alreadySeen {
-			return domain.FunctionalSettings{}, fmt.Errorf(errDuplicateConfigKey, lineNumber, ErrDuplicateConfigKey)
+			return domain.FunctionalSettings{}, fmt.Errorf(errConfigLine, lineNumber, ErrDuplicateConfigKey)
 		}
 		seenKeys[key] = struct{}{}
 
@@ -75,25 +95,25 @@ func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 		case "temperature_minimum":
 			minimumTemperature, err = strconv.ParseFloat(value, 64)
 			if err != nil {
-				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidNumericConfigValue, err, lineNumber, ErrInvalidNumericConfigValue)
+				return domain.FunctionalSettings{}, fmt.Errorf(errParseConfigValue, err, lineNumber, ErrParseFloatConfigValue)
 			}
 			break
 		case "temperature_maximum":
 			maximumTemperature, err = strconv.ParseFloat(value, 64)
 			if err != nil {
-				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidNumericConfigValue, err, lineNumber, ErrInvalidNumericConfigValue)
+				return domain.FunctionalSettings{}, fmt.Errorf(errParseConfigValue, err, lineNumber, ErrParseFloatConfigValue)
 			}
 			break
 		case "offline_threshold_seconds":
 			offlineThreshold, err = strconv.Atoi(value)
 			if err != nil {
-				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidIntegerConfigValue, err, lineNumber, ErrInvalidIntegerConfigValue)
+				return domain.FunctionalSettings{}, fmt.Errorf(errParseConfigValue, err, lineNumber, ErrParseIntegerConfigValue)
 			}
 			break
 		case "posting_period_seconds":
 			postingPeriod, err = strconv.Atoi(value)
 			if err != nil {
-				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidIntegerConfigValue, err, lineNumber, ErrInvalidIntegerConfigValue)
+				return domain.FunctionalSettings{}, fmt.Errorf(errParseConfigValue, err, lineNumber, ErrParseIntegerConfigValue)
 			}
 			break
 		case "station_identifier":
@@ -102,11 +122,11 @@ func ParseConfig(scanner LineScanner) (domain.FunctionalSettings, error) {
 		case "log_sanitized_content":
 			logSanitizedContent, err = strconv.ParseBool(value)
 			if err != nil {
-				return domain.FunctionalSettings{}, fmt.Errorf(errInvalidBoolConfigValue, err, lineNumber, ErrInvalidBoolConfigValue)
+				return domain.FunctionalSettings{}, fmt.Errorf(errParseConfigValue, err, lineNumber, ErrParseBoolConfigValue)
 			}
 			break
 		default:
-			return domain.FunctionalSettings{}, fmt.Errorf(errUnrecognizedConfigKey, lineNumber, ErrUnrecognizedConfigKey)
+			return domain.FunctionalSettings{}, fmt.Errorf(errConfigLine, lineNumber, ErrUnrecognizedConfigKey)
 		}
 	}
 
