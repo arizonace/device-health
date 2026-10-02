@@ -12,11 +12,6 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 )
 
-type LineScanner interface {
-	Scan() bool
-	Text() string
-}
-
 func trimLineComment(line string) string {
 	lineComment := strings.Index(line, "#")
 	lineNextMarker := strings.Index(line, ";")
@@ -41,9 +36,9 @@ func lineKeyValue(line string, lineNumber int) (string, string, error) {
 	}
 	key = strings.TrimSpace(key)
 	if key == "" {
-		return "", "", fmt.Errorf(errConfigLine, lineNumber, ErrMissingConfigKey)
+		return "", "", fmt.Errorf(errConfigLine, lineNumber, ErrEmptyConfigKey)
 	}
-	value = strings.TrimSpace(trimLineComment(value))
+	value = strings.TrimSpace(value)
 	if value == "" {
 		return "", "", fmt.Errorf(errConfigLine, lineNumber, ErrEmptyConfigValue)
 	}
@@ -55,7 +50,7 @@ func lineKeyValue(line string, lineNumber int) (string, string, error) {
 // It ignores comments, starting with `#` or `;` to the end of the line. A comment can appear after a setting
 // Whitespace around tokens is not significant.
 // Returns ErrInvalidConfigLine if the uncommented part of a line is not recognized as a key=value setting.
-// Returns ErrMissingConfigKey if there is no key before the equal sign
+// Returns ErrEmptyConfigKey if there is no key before the equal sign
 // Returns ErrEmptyConfigValue if there is no value after the equal sign
 // For a correctly detected key=value setting, the following errors may occur
 // Returns ErrDuplicateConfigKey if a config key appears more than once in the file.

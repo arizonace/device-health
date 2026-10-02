@@ -94,15 +94,19 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 				checkSettingsValues(t, settings, c.wantSettings)
 			}
 
-			lastParseCall := wrapper.lastParseCall
-			lastModTimeCall := wrapper.lastModTimeCall
+			parseCallCount := wrapper.parseCallCount
+			modTimeCallCount := wrapper.modTimeCallCount
+			logCount := len(s.logger.messages)
 
 			settings, _ = s.manager.Settings()
-			if lastParseCall != wrapper.lastParseCall {
-				t.Errorf("lastParseCall changed from %v to %v with no write to conf file.", lastParseCall, wrapper.lastParseCall)
+			if parseCallCount != wrapper.parseCallCount {
+				t.Errorf("parseCallCount changed from %v to %v with no write to conf file.", parseCallCount, wrapper.parseCallCount)
 			}
-			if !wrapper.lastModTimeCall.After(lastModTimeCall) {
-				t.Errorf("lastModTimeCall did not change from %v for settings request.", lastModTimeCall)
+			if wrapper.modTimeCallCount <= modTimeCallCount {
+				t.Errorf("modTimeCallCount did not change from %v for settings request.", modTimeCallCount)
+			}
+			if len(s.logger.messages) > logCount {
+				t.Errorf("logCount changed from %v to %v with no write to conf file.", logCount, len(s.logger.messages))
 			}
 
 			// Save and load the good settings
@@ -113,12 +117,13 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Error [%v] loading good config '%s'. LastCheckErr: [%v], LastErrFromCheck: [%v]", err, s.confPath, s.manager.lastCheckErr, s.manager.lastErrFromCheck)
 			}
-			if !wrapper.lastParseCall.After(lastParseCall) {
-				t.Errorf("lastParseCall did not change from %v for settings request after good write.", lastParseCall)
+			if wrapper.parseCallCount <= parseCallCount {
+				t.Errorf("parseCallCount did not change from %v for settings request after good write.", parseCallCount)
 			}
 			checkSettingsValues(t, settings, normalSettings)
 
 			// Resave and re-load the test settings
+			logCount = len(s.logger.messages)
 			writeConfigAtTime(t, s.confPath, testConfigText, writeTime)
 			settings, err = s.manager.Settings()
 			if err != nil {
@@ -126,8 +131,14 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 			}
 			if c.wantErr == nil {
 				checkSettingsValues(t, settings, c.wantSettings)
+				if len(s.logger.messages) > logCount {
+					t.Errorf("logCount changed from %v to %v after good write to conf file.", logCount, len(s.logger.messages))
+				}
 			} else {
 				checkSettingsValues(t, settings, normalSettings) // should not have changed.
+				if len(s.logger.messages) == logCount {
+					t.Errorf("logCount did not change from %v after bad write to conf file.", logCount)
+				}
 			}
 		})
 	}
@@ -163,7 +174,6 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			goodA := c.caseA.wantErr == nil
 			goodB := c.caseB.wantErr == nil
 
-			writeTime := time.Now().Add(-5 * time.Second).Truncate(time.Second) // start 5 seconds ago.
 			wrapper := NewDiskConfFileParserWrapper()
 			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-reload-test-%04d.conf", i), wrapper)
 			defer s.Teardown()
@@ -171,9 +181,11 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 				t.Fatal(s.setupErr)
 			}
 
+			writeTime := time.Now().Add(-5 * time.Second).Truncate(time.Second) // start 5 seconds ago.
 			writeConfigAtTime(t, s.confPath, configTextA, writeTime)
 			writeTime = writeTime.Add(2 * time.Second)
 			goodConfigWritten := goodA
+			logCount := len(s.logger.messages)
 
 			settings, err := s.manager.Settings()
 			if err != nil {
@@ -187,22 +199,43 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			}
 			if goodA {
 				checkSettingsValues(t, settings, c.caseA.wantSettings)
+				if len(s.logger.messages) > logCount {
+					t.Errorf("logCount changed from %v to %v after good write to conf file.", logCount, len(s.logger.messages))
+				}
+			} else {
+				if len(s.logger.messages) == logCount {
+					t.Errorf("logCount did not change from %v after bad write to conf file.", logCount)
+				}
 			}
 
-			lastParseCall := wrapper.lastParseCall
-			lastModTimeCall := wrapper.lastModTimeCall
+			modTimeCallCount := wrapper.modTimeCallCount
+			parseCallCount := wrapper.parseCallCount
+			logCount = len(s.logger.messages)
+			settings, _ = s.manager.Settings()
+			if wrapper.modTimeCallCount == modTimeCallCount {
+				t.Error("ModTime not checked for Settings call")
+			}
+			if wrapper.parseCallCount != parseCallCount {
+				t.Error("Parse called with no change to conf file")
+			}
+			if len(s.logger.messages) != logCount {
+				t.Error("Error logged with no change to conf file")
+			}
+
+			modTimeCallCount = wrapper.modTimeCallCount
+			parseCallCount = wrapper.parseCallCount
+			logCount = len(s.logger.messages)
 			lastSettingsModTime := s.manager.settingsModTime
 			time.Sleep(1 * time.Millisecond)
-			err = os.WriteFile(s.confPath, []byte(configTextB), 0777)
 			writeConfigAtTime(t, s.confPath, configTextB, writeTime)
 			goodConfigWritten = goodConfigWritten || goodB
 
 			settings, err = s.manager.Settings()
-			if !wrapper.lastModTimeCall.After(lastModTimeCall) {
-				t.Errorf("lastModTimeCall did not change from %v for second settings request.", lastModTimeCall)
+			if wrapper.modTimeCallCount <= modTimeCallCount {
+				t.Errorf("modTimeCallCount did not change from %v for second settings request.", modTimeCallCount)
 			}
-			if !wrapper.lastParseCall.After(lastParseCall) {
-				t.Errorf("lastParseCall did not change from %v for second load.", lastParseCall)
+			if wrapper.parseCallCount <= parseCallCount {
+				t.Errorf("parseCallCount did not change from %v for second load.", parseCallCount)
 			}
 
 			if err != nil {
@@ -217,14 +250,20 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			if goodB {
 				checkSettingsValues(t, settings, c.caseB.wantSettings)
 				if !s.manager.settingsModTime.After(lastSettingsModTime) {
-					t.Errorf("lastModTimeCall did not change from %v for second load.", lastSettingsModTime)
+					t.Errorf("modTimeCallCount did not change from %v for good second load.", lastSettingsModTime)
+				}
+				if len(s.logger.messages) > logCount {
+					t.Error("Error logged for good second load.")
 				}
 			} else {
 				if goodA { // A good caseA should not be replaced by a bad caseB
 					checkSettingsValues(t, settings, c.caseA.wantSettings)
 					if s.manager.settingsModTime.After(lastSettingsModTime) {
-						t.Errorf("lastModTimeCall changed from %v to %v for bad second load.", lastSettingsModTime, s.manager.settingsModTime)
+						t.Errorf("modTimeCallCount changed from %v to %v for bad second load.", lastSettingsModTime, s.manager.settingsModTime)
 					}
+				}
+				if len(s.logger.messages) == logCount {
+					t.Error("No error logged for bad second load.")
 				}
 			}
 		})

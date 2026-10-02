@@ -11,6 +11,11 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 )
 
+// ErrorLogger is an injectable narrow interface used by ConfigFileManager for logging
+type ErrorLogger interface {
+	Printf(format string, args ...any)
+}
+
 // ConfFileManager serves a FunctionalSettings object from a configuration file on disk.
 // ConfFileManager implements SettingsManager.
 // ConfFileManager will only load a configuration file that is completely valid and returns ErrNoConfig
@@ -26,12 +31,15 @@ type ConfFileManager struct {
 	settingsModTime  time.Time
 	lastCheckErr     error
 	lastErrFromCheck error
-	logger           *log.Logger
+	logger           ErrorLogger
 	settingsMutex    sync.Mutex
 }
 
 // newConfFileManagerForPath creates a ConfFileManager using a configuration file at a specific path.
-func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser) *ConfFileManager {
+func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, logger ErrorLogger) *ConfFileManager {
+	if logger == nil {
+		logger = log.New(os.Stderr, "", log.LstdFlags)
+	}
 	return &ConfFileManager{
 		confPath:         confPath,
 		lastCheckModTime: time.Time{},
@@ -40,13 +48,13 @@ func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser) *
 		settingsModTime:  time.Time{},
 		lastCheckErr:     nil,
 		lastErrFromCheck: nil,
-		logger:           log.New(os.Stderr, "", log.LstdFlags),
+		logger:           logger,
 	}
 }
 
 // NewConfFileManager creates a ConfFileManager using the default configuration file path.
 func NewConfFileManager() *ConfFileManager {
-	return newConfFileManagerForPath(defaultConfPath(), NewDiskConfFileParser())
+	return newConfFileManagerForPath(defaultConfPath(), NewDiskConfFileParser(), nil)
 }
 
 // Settings returns the last successfully loaded settings.

@@ -132,6 +132,26 @@ var parseConfigTestCases = []configFileTestCase{
 	{"Missing log_sanitized_content", []string{"log_sanitized_content"}, emptyFilterList, emptyReplacements, emptyAdditions, nil, normalSettings},
 
 	// Empty keys
+	{"Empty temperature_minimum key", emptySkipList, emptyFilterList, map[string]string{
+		"temperature_minimum": "=0",
+	}, emptyAdditions, ErrEmptyConfigKey, normalSettings},
+	{"Empty temperature_maximum key", emptySkipList, emptyFilterList, map[string]string{
+		"temperature_maximum": "= 100",
+	}, emptyAdditions, ErrEmptyConfigKey, normalSettings},
+	{"Empty offline_threshold_seconds key", emptySkipList, emptyFilterList, map[string]string{
+		"offline_threshold_seconds": " = 300",
+	}, emptyAdditions, ErrEmptyConfigKey, normalSettings},
+	{"Empty posting_period_seconds key", emptySkipList, emptyFilterList, map[string]string{
+		"posting_period_seconds": "=",
+	}, emptyAdditions, ErrEmptyConfigKey, normalSettings},
+	{"Empty station_identifier key", emptySkipList, emptyFilterList, map[string]string{
+		"station_identifier": " =",
+	}, emptyAdditions, ErrEmptyConfigKey, normalSettings},
+	{"Empty log_sanitized_content key", emptySkipList, emptyFilterList, map[string]string{
+		"log_sanitized_content": " = ",
+	}, emptyAdditions, ErrEmptyConfigKey, normalSettings},
+
+	// Empty values
 	{"Empty temperature_minimum", emptySkipList, emptyFilterList, map[string]string{
 		"temperature_minimum": "temperature_minimum=",
 	}, emptyAdditions, ErrEmptyConfigValue, normalSettings},

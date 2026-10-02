@@ -3,11 +3,12 @@ package config
 import "errors"
 
 const errConfigLine = "on config line %d %w"
-const errParseConfigValue = "parse error [%w] on config line %d %w"
+const errParseConfigValue = "parse error [%T] on config line %d %w"
 const errGettingConfig = "error [%w] getting config %w "
 
 var ErrInvalidConfigLine = errors.New("invalid config line")
 var ErrMissingConfigKey = errors.New("missing config key")
+var ErrEmptyConfigKey = errors.New("empty config key")
 var ErrEmptyConfigValue = errors.New("empty config value")
 var ErrDuplicateConfigKey = errors.New("duplicate config key")
 var ErrParseFloatConfigValue = errors.New("error parsing float")

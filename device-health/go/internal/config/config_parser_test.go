@@ -130,9 +130,9 @@ func TestLineKeyValue_KeyValueSeparation(t *testing.T) {
 										// Below this means either or both of key and value are empty
 
 										if keyIn == "" {
-											// If we sent an empty key we should get ErrMissingConfigKey regardless of whether we sent a value
-											if !errors.Is(err, ErrMissingConfigKey) {
-												t.Errorf("UnExpected error %v instead of %v for line '%s'", err, ErrMissingConfigKey, line)
+											// If we sent an empty key we should get ErrEmptyConfigKey regardless of whether we sent a value
+											if !errors.Is(err, ErrEmptyConfigKey) {
+												t.Errorf("UnExpected error %v instead of %v for line '%s'", err, ErrEmptyConfigKey, line)
 											}
 										} else {
 											if !errors.Is(err, ErrEmptyConfigValue) {
@@ -176,15 +176,15 @@ var lineKeyValueCases = []lineKeyValueCase{
 	{"tab-key-eq-value-hash", "\tkey=value#", "key=value", "key", "value", nil},
 	{"tab-key-tab-eq-tab-value-semi-tab-hash comment", "\tkey\t=\tvalue;\t# comment", "key\t=\tvalue", "key", "value", nil},
 	{"tab key tab eq tab value-semi tab hash comment", "\t key \t = \t value; \t # comment", "key \t = \t value", "key", "value", nil},
-	{"eq", "=", "=", "", "", ErrMissingConfigKey},
-	{"eq-hash", "=#", "=", "", "", ErrMissingConfigKey},
+	{"eq", "=", "=", "", "", ErrEmptyConfigKey},
+	{"eq-hash", "=#", "=", "", "", ErrEmptyConfigKey},
 	{"hash-eq", "#=", "", "", "", nil},
 	{"key-eq", "key=", "key=", "", "", ErrEmptyConfigValue},
-	{"eq-value", "=value", "=value", "", "", ErrMissingConfigKey},
+	{"eq-value", "=value", "=value", "", "", ErrEmptyConfigKey},
 	{"key eq", "key =", "key =", "", "", ErrEmptyConfigValue},
-	{"eq value", "= value", "= value", "", "", ErrMissingConfigKey},
+	{"eq value", "= value", "= value", "", "", ErrEmptyConfigKey},
 	{"key eq semi", "key = ;", "key =", "", "", ErrEmptyConfigValue},
-	{"eq value semi", "= value ;", "= value", "", "", ErrMissingConfigKey},
+	{"eq value semi", "= value ;", "= value", "", "", ErrEmptyConfigKey},
 
 	// minimum temperature
 	{"integer 0 minimumTemperature", "minimum_temperature=0; # liquid water", "minimum_temperature=0", "minimum_temperature", "0", nil},

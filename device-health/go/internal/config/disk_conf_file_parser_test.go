@@ -12,9 +12,9 @@ import (
 )
 
 type DiskConfFileParserWrapper struct {
-	impl            *DiskConfFileParser
-	lastModTimeCall time.Time
-	lastParseCall   time.Time
+	impl             *DiskConfFileParser
+	modTimeCallCount int
+	parseCallCount   int
 }
 
 func NewDiskConfFileParserWrapper() *DiskConfFileParserWrapper {
@@ -22,27 +22,41 @@ func NewDiskConfFileParserWrapper() *DiskConfFileParserWrapper {
 }
 
 func (p *DiskConfFileParserWrapper) ModTime(confPath string) (time.Time, error) {
-	p.lastModTimeCall = time.Now()
+	p.modTimeCallCount++
 	return p.impl.ModTime(confPath)
 }
 
 func (p *DiskConfFileParserWrapper) Parse(confPath string) (domain.FunctionalSettings, error) {
-	p.lastParseCall = time.Now()
+	p.parseCallCount++
 	return p.impl.Parse(confPath)
+}
+
+type captureLogger struct {
+	messages []string
+}
+
+func newCaptureLogger() *captureLogger {
+	return &captureLogger{[]string{}}
+}
+
+func (l *captureLogger) Printf(format string, args ...any) {
+	l.messages = append(l.messages, fmt.Sprintf(format, args...))
 }
 
 type confFileTestFixture struct {
 	confPath   string
 	confParser ConfPathParser
+	logger     *captureLogger
 	manager    *ConfFileManager
 	setupErr   error
 }
 
 func setupConfFileTestWithParser(t *testing.T, filename string, confParser ConfPathParser) *confFileTestFixture {
-	s := confFileTestFixture{"", nil, nil, nil}
+	s := confFileTestFixture{"", nil, nil, nil, nil}
 	s.confPath = filepath.Join(t.TempDir(), filename)
 	s.confParser = confParser
-	s.manager = newConfFileManagerForPath(s.confPath, s.confParser)
+	s.logger = newCaptureLogger()
+	s.manager = newConfFileManagerForPath(s.confPath, s.confParser, s.logger)
 	return &s
 }
 
