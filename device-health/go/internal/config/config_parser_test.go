@@ -2,9 +2,14 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
+
+func AllConfigKeys() []string {
+	return []string{"temperature_minimum", "temperature_maximum", "offline_threshold_seconds", "posting_period_seconds", "station_identifier", "log_sanitized_content"}
+}
 
 // This test avoids needing multiple cases for different in-line whitespace combinations in the tests below.
 // Combinatorially tests an inclusive combination of spaces and tabs in all allowable whitespace positions including
@@ -244,6 +249,23 @@ func TestParseConfig_ParseConfigTestCases(t *testing.T) {
 			}
 			if c.wantErr == nil {
 				checkSettingsValues(t, settings, c.wantSettings)
+			}
+		})
+	}
+}
+
+func TestParseConfig_ContentMustNotAppearInError(t *testing.T) {
+	forbidden := "Must-Not-Appear-In-Error!" // a value that is invalid for all keys including station_identifier
+	for _, c := range AllConfigKeys() {
+		t.Run(c, func(t *testing.T) {
+			replacements := map[string]string{c: fmt.Sprintf("%s=%s", c, forbidden)}
+			configText := buildConfig(emptySkipList, emptyFilterList, replacements, emptyAdditions)
+			_, err := ParseConfig(strings.NewReader(configText))
+			if err == nil {
+				t.Fatalf("Did not get expected error when parsing config")
+			}
+			if strings.Contains(err.Error(), forbidden) {
+				t.Errorf("Error [%v] contains forbidden string", err)
 			}
 		})
 	}

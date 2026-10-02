@@ -127,7 +127,7 @@ func ParseConfig(reader io.Reader) (domain.FunctionalSettings, error) {
 	}
 
 	if err := scanner.Err(); err != nil {
-		return domain.FunctionalSettings{}, fmt.Errorf(errGettingConfig, err, ErrConfigIO)
+		return domain.FunctionalSettings{}, fmt.Errorf(errGettingConfig, err, ErrReadConfig)
 	}
 
 	requiredKeys := []string{"temperature_minimum", "temperature_maximum", "offline_threshold_seconds", "posting_period_seconds", "station_identifier"}

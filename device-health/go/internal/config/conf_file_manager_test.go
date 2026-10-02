@@ -82,11 +82,29 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 				t.Fatal(s.setupErr)
 			}
 
+			// Get the settings before writing the config file
+			logCount := len(s.logger.messages)
+			parseCallCount := wrapper.parseCallCount
+			modTimeCallCount := wrapper.modTimeCallCount
+			settings, err := s.manager.Settings()
+			if !errors.Is(err, ErrNoConfig) {
+				t.Errorf("Unexpected Error [%v] getting config before writing config file.", err)
+			}
+			if wrapper.parseCallCount != parseCallCount {
+				t.Error("Call to Parse before writing config file.")
+			}
+			if len(s.logger.messages) == logCount {
+				t.Error("Nothing logged when no config file exists.")
+			}
+			if wrapper.modTimeCallCount == modTimeCallCount {
+				t.Error("No modTime check for Settings request.")
+			}
+
 			writeConfigAtTime(t, s.confPath, testConfigText, writeTime)
 			writeTime = writeTime.Add(2 * time.Second)
 
 			// Load the test config
-			settings, err := s.manager.Settings()
+			settings, err = s.manager.Settings()
 			if c.wantErr != nil && !errors.Is(err, ErrNoConfig) {
 				t.Fatalf("Unexpected error [%v] instead of [%v] on initial load.", err, ErrNoConfig)
 			}
@@ -94,9 +112,9 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 				checkSettingsValues(t, settings, c.wantSettings)
 			}
 
-			parseCallCount := wrapper.parseCallCount
-			modTimeCallCount := wrapper.modTimeCallCount
-			logCount := len(s.logger.messages)
+			parseCallCount = wrapper.parseCallCount
+			modTimeCallCount = wrapper.modTimeCallCount
+			logCount = len(s.logger.messages)
 
 			settings, _ = s.manager.Settings()
 			if parseCallCount != wrapper.parseCallCount {
@@ -199,7 +217,7 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			}
 			if goodA {
 				checkSettingsValues(t, settings, c.caseA.wantSettings)
-				if len(s.logger.messages) > logCount {
+				if len(s.logger.messages) != logCount {
 					t.Errorf("logCount changed from %v to %v after good write to conf file.", logCount, len(s.logger.messages))
 				}
 			} else {
@@ -226,7 +244,6 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			parseCallCount = wrapper.parseCallCount
 			logCount = len(s.logger.messages)
 			lastSettingsModTime := s.manager.settingsModTime
-			time.Sleep(1 * time.Millisecond)
 			writeConfigAtTime(t, s.confPath, configTextB, writeTime)
 			goodConfigWritten = goodConfigWritten || goodB
 
@@ -252,7 +269,7 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 				if !s.manager.settingsModTime.After(lastSettingsModTime) {
 					t.Errorf("modTimeCallCount did not change from %v for good second load.", lastSettingsModTime)
 				}
-				if len(s.logger.messages) > logCount {
+				if len(s.logger.messages) != logCount {
 					t.Error("Error logged for good second load.")
 				}
 			} else {
@@ -264,6 +281,34 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 				}
 				if len(s.logger.messages) == logCount {
 					t.Error("No error logged for bad second load.")
+				}
+			}
+		})
+	}
+}
+
+func TestConfFileManager_ContentMustNotAppearInLog(t *testing.T) {
+	forbidden := "Must-Not-Appear-In-Log!"
+	for _, c := range AllConfigKeys() {
+		t.Run(c, func(t *testing.T) {
+			replacements := map[string]string{c: fmt.Sprintf("%s=%s", c, forbidden)}
+			configText := buildConfig(emptySkipList, emptyFilterList, replacements, emptyAdditions)
+			s := setupConfFileTest(t, "go-no-log-test.conf").withContent(configText)
+			defer s.Teardown()
+			if s.setupErr != nil {
+				t.Fatal(s.setupErr)
+			}
+
+			_, err := s.manager.Settings()
+			if err == nil {
+				t.Fatal("Did not get expected error.")
+			}
+			if len(s.logger.messages) == 0 {
+				t.Fatal("Did not get expected log messages.")
+			}
+			for _, msg := range s.logger.messages {
+				if strings.Contains(msg, forbidden) {
+					t.Errorf("Log contains forbidden content [%v]", msg)
 				}
 			}
 		})

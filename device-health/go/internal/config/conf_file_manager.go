@@ -107,8 +107,8 @@ func (c *ConfFileManager) checkRefreshSettings() {
 	}
 
 	if err != nil {
-		// All errors returned from Parse are safe to print. They include the line number, the error type, and the strconv error.
-		c.logger.Printf("Error [%v] loading new settings from: %s", err, c.confPath)
+		// All errors returned from Parse and ModTime are safe to print. They include the line number and the error type.
+		c.logger.Printf("Error loading new settings: [%v]", err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -17,7 +18,7 @@ func NewDiskConfFileParser() *DiskConfFileParser {
 func (p *DiskConfFileParser) ModTime(confPath string) (time.Time, error) {
 	info, err := os.Stat(confPath)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, fmt.Errorf(errGettingConfig, err, ErrCheckConfig)
 	}
 	return info.ModTime(), nil
 }
@@ -25,7 +26,7 @@ func (p *DiskConfFileParser) ModTime(confPath string) (time.Time, error) {
 func (p *DiskConfFileParser) Parse(confPath string) (domain.FunctionalSettings, error) {
 	file, err := os.Open(confPath)
 	if err != nil {
-		return domain.FunctionalSettings{}, err
+		return domain.FunctionalSettings{}, fmt.Errorf(errGettingConfig, err, ErrOpenConfig)
 	}
 
 	defer file.Close()
