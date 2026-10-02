@@ -95,6 +95,10 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 			}
 			if len(s.logger.messages) == logCount {
 				t.Error("Nothing logged when no config file exists.")
+			} else {
+				if !s.logger.findInLog(ErrMissingConfig.Error()) {
+					t.Error("Did not find expected error text logged for missing config.")
+				}
 			}
 			if wrapper.modTimeCallCount == modTimeCallCount {
 				t.Error("No modTime check for Settings request.")
@@ -123,7 +127,7 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 			if wrapper.modTimeCallCount <= modTimeCallCount {
 				t.Errorf("modTimeCallCount did not change from %v for settings request.", modTimeCallCount)
 			}
-			if len(s.logger.messages) > logCount {
+			if len(s.logger.messages) != logCount {
 				t.Errorf("logCount changed from %v to %v with no write to conf file.", logCount, len(s.logger.messages))
 			}
 
@@ -149,7 +153,7 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 			}
 			if c.wantErr == nil {
 				checkSettingsValues(t, settings, c.wantSettings)
-				if len(s.logger.messages) > logCount {
+				if len(s.logger.messages) != logCount {
 					t.Errorf("logCount changed from %v to %v after good write to conf file.", logCount, len(s.logger.messages))
 				}
 			} else {
@@ -306,11 +310,50 @@ func TestConfFileManager_ContentMustNotAppearInLog(t *testing.T) {
 			if len(s.logger.messages) == 0 {
 				t.Fatal("Did not get expected log messages.")
 			}
-			for _, msg := range s.logger.messages {
-				if strings.Contains(msg, forbidden) {
-					t.Errorf("Log contains forbidden content [%v]", msg)
-				}
+			if s.logger.findInLog(forbidden) {
+				t.Error("Log contains forbidden content")
+			}
+			if !s.logger.findInLog("Error loading new settings") {
+				t.Error("Did not find expected error text logged.")
 			}
 		})
 	}
+}
+
+func TestConfFileManager_MissingConfigNotReLogged(t *testing.T) {
+	s := setupConfFileTest(t, "go-no-log-test.conf")
+	defer s.Teardown()
+	if s.setupErr != nil {
+		t.Fatal(s.setupErr)
+	}
+
+	_, err := s.manager.Settings()
+	if err == nil {
+		t.Fatal("Did not get expected error for missing config file.")
+	}
+	if !s.logger.findInLog(ErrMissingConfig.Error()) {
+		t.Fatal("Did not find expected error text logged for missing config.")
+	}
+
+	s.logger.clearLog()
+	_, err = s.manager.Settings()
+	if err == nil {
+		t.Fatal("Did not get expected error again for missing config file.")
+	}
+	if s.logger.findInLog(ErrMissingConfig.Error()) {
+		t.Fatal("error log repeated for missing config.")
+	}
+
+	// Now, write and get the good config.
+	writeTime := time.Now().Truncate(time.Second)
+	writeConfigAtTime(t, s.confPath, buildTestConfig(), writeTime)
+	s.logger.clearLog()
+	settings, err := s.manager.Settings()
+	if err != nil {
+		t.Fatal("Unexpected error getting config.")
+	}
+	if s.logger.findInLog(ErrMissingConfig.Error()) {
+		t.Error("missing config logged for present config.")
+	}
+	checkSettingsValues(t, settings, normalSettings)
 }

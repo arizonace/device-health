@@ -3,9 +3,9 @@ package config
 import (
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,16 +34,27 @@ func (p *DiskConfFileParserWrapper) Parse(confPath string) (domain.FunctionalSet
 
 type captureLogger struct {
 	messages []string
-	logger   *log.Logger
 }
 
 func newCaptureLogger() *captureLogger {
-	return &captureLogger{[]string{}, log.New(os.Stderr, "", log.LstdFlags)}
+	return &captureLogger{[]string{}}
 }
 
 func (l *captureLogger) Printf(format string, args ...any) {
 	l.messages = append(l.messages, fmt.Sprintf(format, args...))
-	l.logger.Printf(format, args...)
+}
+
+func (l *captureLogger) findInLog(search string) bool {
+	for _, msg := range l.messages {
+		if strings.Contains(msg, search) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *captureLogger) clearLog() {
+	l.messages = []string{}
 }
 
 type confFileTestFixture struct {
