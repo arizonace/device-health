@@ -57,17 +57,33 @@ func TestExpandTilde(t *testing.T) {
 	}
 }
 
+func writeConfigAtTime(t *testing.T, confPath string, content string, writeTime time.Time) {
+	writeErr := os.WriteFile(confPath, []byte(content), 0777)
+	if writeErr != nil {
+		t.Fatalf("Error [%v] writing config file: '%s'", writeErr, confPath)
+	}
+	writeErr = os.Chtimes(confPath, writeTime, writeTime)
+	if writeErr != nil {
+		t.Fatalf("Error [%v] setting config file time on '%s' to %v", writeErr, confPath, writeTime)
+	}
+}
+
 func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 	for i, c := range parseConfigTestCases {
 		t.Run(c.name, func(t *testing.T) {
+			writeTime := time.Now().Add(-6 * time.Second).Truncate(time.Second) // start 6 seconds ago.
+
 			// Setup the test case with the test config
 			testConfigText := buildConfigCase(c)
 			wrapper := NewDiskConfFileParserWrapper()
-			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-test-%04d.conf", i), wrapper).withContent(testConfigText)
-			//defer s.Teardown()
+			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-test-%04d.conf", i), wrapper)
+			defer s.Teardown()
 			if s.setupErr != nil {
 				t.Fatal(s.setupErr)
 			}
+
+			writeConfigAtTime(t, s.confPath, testConfigText, writeTime)
+			writeTime = writeTime.Add(2 * time.Second)
 
 			// Load the test config
 			settings, err := s.manager.Settings()
@@ -91,10 +107,8 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 
 			// Save and load the good settings
 			goodConfigText := buildTestConfig()
-			writeErr := os.WriteFile(s.confPath, []byte(goodConfigText), 0777)
-			if writeErr != nil {
-				t.Fatalf("Error [%v] writing good config file: '%s'", writeErr, s.confPath)
-			}
+			writeConfigAtTime(t, s.confPath, goodConfigText, writeTime)
+			writeTime = writeTime.Add(2 * time.Second)
 			settings, err = s.manager.Settings()
 			if err != nil {
 				t.Fatalf("Error [%v] loading good config '%s'. LastCheckErr: [%v], LastErrFromCheck: [%v]", err, s.confPath, s.manager.lastCheckErr, s.manager.lastErrFromCheck)
@@ -105,10 +119,7 @@ func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 			checkSettingsValues(t, settings, normalSettings)
 
 			// Resave and re-load the test settings
-			writeErr = os.WriteFile(s.confPath, []byte(testConfigText), 0777)
-			if writeErr != nil {
-				t.Fatalf("Error [%v] re-writing the test config file: '%s'", writeErr, s.confPath)
-			}
+			writeConfigAtTime(t, s.confPath, testConfigText, writeTime)
 			settings, err = s.manager.Settings()
 			if err != nil {
 				t.Fatalf("Unexpected error [%v] getting settings.", err)
@@ -152,12 +163,16 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			goodA := c.caseA.wantErr == nil
 			goodB := c.caseB.wantErr == nil
 
+			writeTime := time.Now().Add(-5 * time.Second).Truncate(time.Second) // start 5 seconds ago.
 			wrapper := NewDiskConfFileParserWrapper()
-			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-reload-test-%04d.conf", i), wrapper).withContent(configTextA)
+			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-reload-test-%04d.conf", i), wrapper)
 			defer s.Teardown()
 			if s.setupErr != nil {
 				t.Fatal(s.setupErr)
 			}
+
+			writeConfigAtTime(t, s.confPath, configTextA, writeTime)
+			writeTime = writeTime.Add(2 * time.Second)
 			goodConfigWritten := goodA
 
 			settings, err := s.manager.Settings()
@@ -177,12 +192,10 @@ func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
 			lastParseCall := wrapper.lastParseCall
 			lastModTimeCall := wrapper.lastModTimeCall
 			lastSettingsModTime := s.manager.settingsModTime
-			time.Sleep(1 * time.Second) // wait so the mod time will change
+			time.Sleep(1 * time.Millisecond)
 			err = os.WriteFile(s.confPath, []byte(configTextB), 0777)
+			writeConfigAtTime(t, s.confPath, configTextB, writeTime)
 			goodConfigWritten = goodConfigWritten || goodB
-			if err != nil {
-				t.Fatalf("Error [%v] writing config file: '%s'", err, s.confPath)
-			}
 
 			settings, err = s.manager.Settings()
 			if !wrapper.lastModTimeCall.After(lastModTimeCall) {

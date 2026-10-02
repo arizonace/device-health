@@ -52,6 +52,9 @@ func NewConfFileManager() *ConfFileManager {
 // Settings returns the last successfully loaded settings.
 // Returns ErrNoConfig if no valid settings have ever been loaded.
 func (c *ConfFileManager) Settings() (domain.FunctionalSettings, error) {
+	c.settingsMutex.Lock()
+	defer c.settingsMutex.Unlock()
+
 	c.checkRefreshSettings()
 	if c.settings == nil {
 		return domain.FunctionalSettings{}, ErrNoConfig
@@ -89,13 +92,11 @@ func defaultConfPath() string {
 }
 
 func (c *ConfFileManager) checkRefreshSettings() {
-	c.settingsMutex.Lock()
 	err := c.checkRefreshSettingsWithError()
 	c.lastCheckErr = err
 	if err != nil {
 		c.lastErrFromCheck = err
 	}
-	c.settingsMutex.Unlock()
 
 	if err != nil {
 		// All errors returned from Parse are safe to print. They include the line number, the error type, and the strconv error.

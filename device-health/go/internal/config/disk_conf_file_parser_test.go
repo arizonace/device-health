@@ -38,29 +38,9 @@ type confFileTestFixture struct {
 	setupErr   error
 }
 
-func testDir(t *testing.T, useTilde bool) (string, error) {
-	if useTilde {
-		const testTildeConfPath = "~/.config/azonelayer/Practice/DeviceHealth/test"
-		testConfDir, err := expandTilde(testTildeConfPath)
-		if err != nil {
-			return "", fmt.Errorf("error [%w] expanding tilde: '%s' for test", err, testTildeConfPath)
-		}
-		return testConfDir, nil
-	} else {
-		return t.TempDir(), nil
-	}
-}
-
 func setupConfFileTestWithParser(t *testing.T, filename string, confParser ConfPathParser) *confFileTestFixture {
 	s := confFileTestFixture{"", nil, nil, nil}
-
-	testConfDir, err := testDir(t, true)
-	if err != nil {
-		s.setupErr = err
-		return &s
-	}
-
-	s.confPath = filepath.Join(testConfDir, filename)
+	s.confPath = filepath.Join(t.TempDir(), filename)
 	s.confParser = confParser
 	s.manager = newConfFileManagerForPath(s.confPath, s.confParser)
 	return &s
