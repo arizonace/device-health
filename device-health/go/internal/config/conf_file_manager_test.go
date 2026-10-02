@@ -335,25 +335,79 @@ func TestConfFileManager_MissingConfigNotReLogged(t *testing.T) {
 		t.Fatal("Did not find expected error text logged for missing config.")
 	}
 
+	// Request the settings again. The log should not be repeated.
 	s.logger.clearLog()
 	_, err = s.manager.Settings()
 	if err == nil {
 		t.Fatal("Did not get expected error again for missing config file.")
 	}
+	if len(s.logger.messages) != 0 {
+		t.Error("Got repeated log messages for repeated request.")
+	}
 	if s.logger.findInLog(ErrMissingConfig.Error()) {
 		t.Fatal("error log repeated for missing config.")
 	}
 
+	// Now, write an empty file and get a different error which should be logged
+	writeTime := time.Now().Add(6 * time.Second).Truncate(time.Second) // start a few seconds back.
+	writeConfigAtTime(t, s.confPath, "", writeTime)
+	s.logger.clearLog()
+	_, err = s.manager.Settings()
+	if err == nil {
+		t.Fatal("Did not get expected error for empty config file.")
+	}
+	if len(s.logger.messages) == 0 {
+		t.Error("Did not get expected log messages for empty config file.")
+	}
+	if s.logger.findInLog(ErrMissingConfig.Error()) {
+		t.Fatal("missing config logged for empty config.")
+	}
+
+	// Request the empty file again which should not be logged
+	s.logger.clearLog()
+	_, err = s.manager.Settings()
+	if err == nil {
+		t.Fatal("Did not get expected error for empty config file.")
+	}
+	if len(s.logger.messages) != 0 {
+		t.Error("Got repeated log messages for repeated request.")
+	}
+
+	// Now, write a nonsense file and get a different error which should be logged
+	writeTime = writeTime.Add(2 * time.Second).Truncate(time.Second)
+	writeConfigAtTime(t, s.confPath, "bad-config", writeTime)
+	s.logger.clearLog()
+	_, err = s.manager.Settings()
+	if err == nil {
+		t.Fatal("Did not get expected error for bad config file.")
+	}
+	if len(s.logger.messages) == 0 {
+		t.Error("Did not get expected log messages for bad config file.")
+	}
+	if s.logger.findInLog(ErrMissingConfig.Error()) {
+		t.Fatal("missing config logged for bad config.")
+	}
+
+	// Request the nonsense file again which should not be logged
+	s.logger.clearLog()
+	_, err = s.manager.Settings()
+	if err == nil {
+		t.Fatal("Did not get expected error for empty config file.")
+	}
+	if len(s.logger.messages) != 0 {
+		t.Error("Got repeated log messages for repeated request.")
+	}
+
 	// Now, write and get the good config.
-	writeTime := time.Now().Truncate(time.Second)
+	writeTime = writeTime.Add(2 * time.Second).Truncate(time.Second)
 	writeConfigAtTime(t, s.confPath, buildTestConfig(), writeTime)
 	s.logger.clearLog()
 	settings, err := s.manager.Settings()
 	if err != nil {
 		t.Fatal("Unexpected error getting config.")
 	}
-	if s.logger.findInLog(ErrMissingConfig.Error()) {
-		t.Error("missing config logged for present config.")
+	if len(s.logger.messages) != 0 {
+		t.Error("messages logged for good config.")
 	}
 	checkSettingsValues(t, settings, normalSettings)
 }

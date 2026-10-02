@@ -101,17 +101,17 @@ func defaultConfPath() string {
 }
 
 func (c *ConfFileManager) checkRefreshSettings() {
-	err := c.checkRefreshSettingsWithError()
-	if err != nil {
-		if errors.Is(err, ErrMissingConfig) && errors.Is(err, c.lastCheckErr) {
-			return // lastCheckErr and lastErrFromCheck are already correct. Skip multiple logs of this error.
+	prevCheckModTime := c.settingsModTime
+	prevCheckErr := c.lastCheckErr
+	c.lastCheckErr = c.checkRefreshSettingsWithError()
+	if c.lastCheckErr != nil {
+		// If it's the same error from the same file (or non-file) as last check, then skip logging it again.
+		if !errors.Is(prevCheckErr, c.lastCheckErr) || prevCheckModTime != c.lastCheckModTime {
+			// All errors returned from Parse and ModTime are safe to print. They include the line number and the error type.
+			c.logger.Printf("Error loading new settings: [%v]", c.lastCheckErr)
 		}
-
-		// All errors returned from Parse and ModTime are safe to print. They include the line number and the error type.
-		c.logger.Printf("Error loading new settings: [%v]", err)
-		c.lastErrFromCheck = err
+		c.lastErrFromCheck = c.lastCheckErr
 	}
-	c.lastCheckErr = err
 }
 
 func (c *ConfFileManager) checkRefreshSettingsWithError() error {
