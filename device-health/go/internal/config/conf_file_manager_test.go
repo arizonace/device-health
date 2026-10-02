@@ -4,36 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
-
-const testTildeConfPath = "~/.config/azonelayer/Practice/DeviceHealth/go-test.conf"
-
-var testConfPath, _ = expandTilde(testTildeConfPath)
-
-func TestFilepathJoin_AssertExpectations(t *testing.T) {
-	cases := []struct {
-		name string
-		a    string
-		b    string
-		want string
-	}{
-		{"no slashes", "a", "b", "a/b"},
-		{"left slash", "a/", "b", "a/b"},
-		{"right slash", "a", "/b", "a/b"},
-		{"both slashes", "a/", "/b", "a/b"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			actual := filepath.Join(c.a, c.b)
-			if c.want != actual {
-				t.Errorf("want %s, got %s", c.want, actual)
-			}
-		})
-	}
-}
 
 func TestExpandTilde(t *testing.T) {
 	home, err := os.UserHomeDir()
@@ -83,27 +57,20 @@ func TestExpandTilde(t *testing.T) {
 	}
 }
 
-func TestConfFileManager_WatchSettings(t *testing.T) {
-	const tildeBase = "~/.config/azonelayer/Practice/DeviceHealth/go-test"
-	nameBase, err := expandTilde(tildeBase)
-	if err != nil {
-		t.Fatalf("Error expanding tilde: %v", err)
-	}
+func TestConfFileManager_PollConfFileOnSettingsRequest(t *testing.T) {
 	for i, c := range parseConfigTestCases {
-		filename := fmt.Sprintf("%s%04d.conf", nameBase, i)
 		t.Run(c.name, func(t *testing.T) {
-			manager := NewConfFileManagerForPath(filename)
-
-			// Save the test config
-			lines := buildConfig(c.skips, c.filters, c.replacements, c.additions)
-			testConfigText := strings.Join(lines, "\n")
-			err := os.WriteFile(filename, []byte(testConfigText), 0644)
-			if err != nil {
-				t.Fatalf("Error [%v] writing config file: '%s'", err, filename)
+			// Setup the test case with the test config
+			testConfigText := buildConfigCase(c)
+			wrapper := NewDiskConfFileParserWrapper()
+			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-test-%04d.conf", i), wrapper).withContent(testConfigText)
+			//defer s.Teardown()
+			if s.setupErr != nil {
+				t.Fatal(s.setupErr)
 			}
 
 			// Load the test config
-			settings, err := manager.Settings()
+			settings, err := s.manager.Settings()
 			if c.wantErr != nil && !errors.Is(err, ErrNoConfig) {
 				t.Fatalf("Unexpected error [%v] instead of [%v] on initial load.", err, ErrNoConfig)
 			}
@@ -111,24 +78,38 @@ func TestConfFileManager_WatchSettings(t *testing.T) {
 				checkSettingsValues(t, settings, c.wantSettings)
 			}
 
-			// Save and load the good settings
-			goodLines := buildConfig(emptySkipList, emptyFilterList, emptyReplacements, emptyAdditions)
-			err = os.WriteFile(filename, []byte(strings.Join(goodLines, "\n")), 0644)
-			if err != nil {
-				t.Fatalf("Error [%v] writing good config file: '%s'", err, filename)
+			lastParseCall := wrapper.lastParseCall
+			lastModTimeCall := wrapper.lastModTimeCall
+
+			settings, _ = s.manager.Settings()
+			if lastParseCall != wrapper.lastParseCall {
+				t.Errorf("lastParseCall changed from %v to %v with no write to conf file.", lastParseCall, wrapper.lastParseCall)
 			}
-			settings, err = manager.Settings()
+			if !wrapper.lastModTimeCall.After(lastModTimeCall) {
+				t.Errorf("lastModTimeCall did not change from %v for settings request.", lastModTimeCall)
+			}
+
+			// Save and load the good settings
+			goodConfigText := buildTestConfig()
+			writeErr := os.WriteFile(s.confPath, []byte(goodConfigText), 0777)
+			if writeErr != nil {
+				t.Fatalf("Error [%v] writing good config file: '%s'", writeErr, s.confPath)
+			}
+			settings, err = s.manager.Settings()
 			if err != nil {
-				t.Fatalf("Error [%v] loading good config", err)
+				t.Fatalf("Error [%v] loading good config '%s'. LastCheckErr: [%v], LastErrFromCheck: [%v]", err, s.confPath, s.manager.lastCheckErr, s.manager.lastErrFromCheck)
+			}
+			if !wrapper.lastParseCall.After(lastParseCall) {
+				t.Errorf("lastParseCall did not change from %v for settings request after good write.", lastParseCall)
 			}
 			checkSettingsValues(t, settings, normalSettings)
 
 			// Resave and re-load the test settings
-			err = os.WriteFile(filename, []byte(testConfigText), 0644)
-			if err != nil {
-				t.Fatalf("Error [%v] re-writing the test config file: '%s'", err, filename)
+			writeErr = os.WriteFile(s.confPath, []byte(testConfigText), 0777)
+			if writeErr != nil {
+				t.Fatalf("Error [%v] re-writing the test config file: '%s'", writeErr, s.confPath)
 			}
-			settings, err = manager.Settings()
+			settings, err = s.manager.Settings()
 			if err != nil {
 				t.Fatalf("Unexpected error [%v] getting settings.", err)
 			}
@@ -138,10 +119,101 @@ func TestConfFileManager_WatchSettings(t *testing.T) {
 				checkSettingsValues(t, settings, normalSettings) // should not have changed.
 			}
 		})
+	}
+}
 
-		err := os.Remove(filename)
-		if err != nil {
-			t.Logf("Error [%v] removing config file: '%s'", err, filename)
-		}
+func TestConfFileManager_ReloadOnGoodParse_NoReloadOnParseError(t *testing.T) {
+	goodCaseName := "Good Settings"
+	goodCase := findConfigFileTestCase(goodCaseName)
+	if goodCase.name != goodCaseName {
+		t.Fatalf("configuration test case not found: %s", goodCaseName)
+	}
+	badCaseName := "Empty temperature_minimum"
+	badCase := findConfigFileTestCase(badCaseName)
+	if badCase.name != badCaseName {
+		t.Fatalf("configuration test case not found: %s", badCaseName)
+	}
+
+	cases := []struct {
+		name  string
+		caseA configFileTestCase
+		caseB configFileTestCase
+	}{
+		{"bad bad", badCase, badCase},
+		{"good good", goodCase, goodCase},
+		{"bad good", badCase, goodCase},
+		{"good bad", goodCase, badCase},
+	}
+
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			configTextA := buildConfigCase(c.caseA)
+			configTextB := buildConfigCase(c.caseB)
+			goodA := c.caseA.wantErr == nil
+			goodB := c.caseB.wantErr == nil
+
+			wrapper := NewDiskConfFileParserWrapper()
+			s := setupConfFileTestWithParser(t, fmt.Sprintf("go-reload-test-%04d.conf", i), wrapper).withContent(configTextA)
+			defer s.Teardown()
+			if s.setupErr != nil {
+				t.Fatal(s.setupErr)
+			}
+			goodConfigWritten := goodA
+
+			settings, err := s.manager.Settings()
+			if err != nil {
+				if goodConfigWritten {
+					t.Errorf("Unexpected error [%v] on initial load.", err)
+				}
+			} else {
+				if !goodConfigWritten {
+					t.Error("Did not see expected error on initial load.")
+				}
+			}
+			if goodA {
+				checkSettingsValues(t, settings, c.caseA.wantSettings)
+			}
+
+			lastParseCall := wrapper.lastParseCall
+			lastModTimeCall := wrapper.lastModTimeCall
+			lastSettingsModTime := s.manager.settingsModTime
+			time.Sleep(1 * time.Second) // wait so the mod time will change
+			err = os.WriteFile(s.confPath, []byte(configTextB), 0777)
+			goodConfigWritten = goodConfigWritten || goodB
+			if err != nil {
+				t.Fatalf("Error [%v] writing config file: '%s'", err, s.confPath)
+			}
+
+			settings, err = s.manager.Settings()
+			if !wrapper.lastModTimeCall.After(lastModTimeCall) {
+				t.Errorf("lastModTimeCall did not change from %v for second settings request.", lastModTimeCall)
+			}
+			if !wrapper.lastParseCall.After(lastParseCall) {
+				t.Errorf("lastParseCall did not change from %v for second load.", lastParseCall)
+			}
+
+			if err != nil {
+				if goodConfigWritten {
+					t.Errorf("Unexpected error [%v] on second load.", err)
+				}
+			} else {
+				if !goodConfigWritten {
+					t.Error("Did not see expected error after second load.")
+				}
+			}
+			if goodB {
+				checkSettingsValues(t, settings, c.caseB.wantSettings)
+				if !s.manager.settingsModTime.After(lastSettingsModTime) {
+					t.Errorf("lastModTimeCall did not change from %v for second load.", lastSettingsModTime)
+				}
+			} else {
+				if goodA { // A good caseA should not be replaced by a bad caseB
+					checkSettingsValues(t, settings, c.caseA.wantSettings)
+					if s.manager.settingsModTime.After(lastSettingsModTime) {
+						t.Errorf("lastModTimeCall changed from %v to %v for bad second load.", lastSettingsModTime, s.manager.settingsModTime)
+					}
+				}
+			}
+		})
 	}
 }

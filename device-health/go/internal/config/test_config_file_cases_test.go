@@ -252,3 +252,81 @@ var parseConfigTestCases = []configFileTestCase{
 		"log_sanitized_content": "log_sanitized_content=false",
 	}, emptyAdditions, nil, normalSettings},
 }
+
+func findConfigFileTestCase(name string) configFileTestCase {
+	for _, c := range parseConfigTestCases {
+		if c.name == name {
+			return c
+		}
+	}
+	return configFileTestCase{}
+}
+
+func intersectCount(setA, setB map[string]struct{}) int {
+	// Performance optimization: iterate over the smaller set
+	if len(setA) > len(setB) {
+		setA, setB = setB, setA
+	}
+
+	result := 0
+
+	// Loop through the smaller set and check the larger set
+	for key := range setA {
+		if _, exists := setB[key]; exists {
+			result++
+		}
+	}
+
+	return result
+}
+
+func setFromList(items []string) map[string]struct{} {
+	set := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		set[item] = struct{}{}
+	}
+	return set
+}
+
+func filterTags(configLines []namedConfigLine, tags map[string]struct{}) []namedConfigLine {
+	filteredLines := make([]namedConfigLine, 0, len(configLines))
+	for _, configLine := range configLines {
+		if intersectCount(tags, configLine.tags) == 0 {
+			filteredLines = append(filteredLines, configLine)
+		}
+	}
+	return filteredLines
+}
+
+func buildConfig(skipList []string, filterList []string, replacements map[string]string, additions []string) string {
+	configLines := filterTags(testConfig, setFromList(filterList))
+	skips := setFromList(skipList)
+	lines := make([]string, 0, len(configLines))
+	for _, configLine := range configLines {
+		if _, ok := skips[configLine.name]; ok {
+			continue
+		} else {
+			if replacement, found := replacements[configLine.name]; found {
+				lines = append(lines, replacement)
+			} else {
+				lines = append(lines, configLine.line)
+			}
+		}
+	}
+	for _, addition := range additions {
+		lines = append(lines, addition)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func buildConfigCase(c configFileTestCase) string {
+	return buildConfig(c.skips, c.filters, c.replacements, c.additions)
+}
+
+func buildTestConfig() string {
+	lines := make([]string, 0, len(testConfig))
+	for _, configLine := range testConfig {
+		lines = append(lines, configLine.line)
+	}
+	return strings.Join(lines, "\n")
+}

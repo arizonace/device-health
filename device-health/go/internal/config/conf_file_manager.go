@@ -1,44 +1,58 @@
 package config
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 )
-
-const tildeConfPath = "~/.config/azonelayer/Practice/DeviceHealth/devicehealth.conf"
 
 // ConfFileManager serves a FunctionalSettings object from a configuration file on disk.
 // ConfFileManager implements SettingsManager.
 // ConfFileManager will only load a configuration file that is completely valid and returns ErrNoConfig
 // until it has successfully loaded a config.
 // Any changes to the file on disk resulting in an invalid file will not be loaded and will not replace
-// a loaded valid config.
+// a valid config. Unsuccessful attempts to parse the conf file are logged to the current logger.
 // Valid changes to the on disk settings are loaded and used by the next served request.
 type ConfFileManager struct {
-	confPath      string
-	lastCheckTime time.Time
-	settings      *domain.FunctionalSettings
+	confPath         string
+	lastCheckModTime time.Time
+	settings         *domain.FunctionalSettings
+	confPathParser   ConfPathParser
+	settingsModTime  time.Time
+	lastCheckErr     error
+	lastErrFromCheck error
+	logger           *log.Logger
+	settingsMutex    sync.Mutex
 }
 
-// NewConfFileManagerForPath creates a ConfFileManager using a configuration file at a specific path.
-func NewConfFileManagerForPath(confPath string) *ConfFileManager {
-	return &ConfFileManager{confPath: confPath, lastCheckTime: time.Time{}, settings: nil}
+// newConfFileManagerForPath creates a ConfFileManager using a configuration file at a specific path.
+func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser) *ConfFileManager {
+	return &ConfFileManager{
+		confPath:         confPath,
+		lastCheckModTime: time.Time{},
+		settings:         nil,
+		confPathParser:   confPathParser,
+		settingsModTime:  time.Time{},
+		lastCheckErr:     nil,
+		lastErrFromCheck: nil,
+		logger:           log.New(os.Stderr, "", log.LstdFlags),
+	}
 }
 
 // NewConfFileManager creates a ConfFileManager using the default configuration file path.
 func NewConfFileManager() *ConfFileManager {
-	return NewConfFileManagerForPath("")
+	return newConfFileManagerForPath(defaultConfPath(), NewDiskConfFileParser())
 }
 
 // Settings returns the last successfully loaded settings.
 // Returns ErrNoConfig if no valid settings have ever been loaded.
 func (c *ConfFileManager) Settings() (domain.FunctionalSettings, error) {
-	_ = c.checkRefreshSettings()
-
+	c.checkRefreshSettings()
 	if c.settings == nil {
 		return domain.FunctionalSettings{}, ErrNoConfig
 	} else {
@@ -58,34 +72,51 @@ func expandTilde(path string) (string, error) {
 	return filepath.Join(home, path[2:]), nil
 }
 
-func (c *ConfFileManager) checkRefreshSettings() error {
-	var err error
-	if c.confPath == "" {
-		c.confPath, err = expandTilde(tildeConfPath)
-		if err != nil {
-			return err
-		}
+func defaultConfPath() string {
+	const tildeConfPath = "~/.config/azonelayer/Practice/DeviceHealth/devicehealth.conf"
+	const configFolderRelativeConfPath = "azonelayer/Practice/DeviceHealth/devicehealth.conf"
+
+	dir, err := expandTilde(tildeConfPath)
+	if err == nil {
+		return dir
 	}
 
-	var info os.FileInfo
-	info, err = os.Stat(c.confPath)
+	dir, err = os.UserConfigDir()
+	if err != nil {
+		panic(err)
+	}
+	return filepath.Join(dir, configFolderRelativeConfPath)
+}
+
+func (c *ConfFileManager) checkRefreshSettings() {
+	c.settingsMutex.Lock()
+	err := c.checkRefreshSettingsWithError()
+	c.lastCheckErr = err
+	if err != nil {
+		c.lastErrFromCheck = err
+	}
+	c.settingsMutex.Unlock()
+
+	if err != nil {
+		// All errors returned from Parse are safe to print. They include the line number, the error type, and the strconv error.
+		c.logger.Printf("Error [%v] loading new settings from: %s", err, c.confPath)
+	}
+}
+
+func (c *ConfFileManager) checkRefreshSettingsWithError() error {
+	modTime, err := c.confPathParser.ModTime(c.confPath)
 	if err != nil {
 		return err
 	}
-	if info.ModTime().After(c.lastCheckTime) {
-		c.lastCheckTime = info.ModTime() // don't check again unless the file changes
-		file, err := os.Open(c.confPath)
-		if err != nil {
-			return err
-		}
 
-		defer file.Close()
-		var newSettings domain.FunctionalSettings
-		newSettings, err = ParseConfig(file)
+	if modTime.After(c.lastCheckModTime) {
+		c.lastCheckModTime = modTime // don't check the file again unless the mod time changes
+		newSettings, err := c.confPathParser.Parse(c.confPath)
 		if err != nil {
 			return err
 		}
 		c.settings = &newSettings
+		c.settingsModTime = modTime
 	}
 	return nil
 }

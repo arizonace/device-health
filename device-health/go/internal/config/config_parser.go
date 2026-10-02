@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 )
@@ -130,6 +131,10 @@ func ParseConfig(reader io.Reader) (domain.FunctionalSettings, error) {
 		}
 	}
 
+	if err := scanner.Err(); err != nil {
+		return domain.FunctionalSettings{}, fmt.Errorf(errGettingConfig, err, ErrConfigIO)
+	}
+
 	requiredKeys := []string{"temperature_minimum", "temperature_maximum", "offline_threshold_seconds", "posting_period_seconds", "station_identifier"}
 	for _, requiredKey := range requiredKeys {
 		if _, ok := seenKeys[requiredKey]; !ok {
@@ -138,4 +143,9 @@ func ParseConfig(reader io.Reader) (domain.FunctionalSettings, error) {
 	}
 
 	return domain.NewFunctionalSettingsFromData(minimumTemperature, maximumTemperature, offlineThreshold, postingPeriod, stationIdentifier, logSanitizedContent)
+}
+
+type ConfPathParser interface {
+	ModTime(confPath string) (time.Time, error)
+	Parse(confPath string) (domain.FunctionalSettings, error)
 }

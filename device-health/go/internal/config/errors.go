@@ -4,6 +4,7 @@ import "errors"
 
 const errConfigLine = "on config line %d %w"
 const errParseConfigValue = "parse error [%w] on config line %d %w"
+const errGettingConfig = "error [%w] getting config %w "
 
 var ErrInvalidConfigLine = errors.New("invalid config line")
 var ErrMissingConfigKey = errors.New("missing config key")
@@ -14,3 +15,4 @@ var ErrParseIntegerConfigValue = errors.New("error parsing integer")
 var ErrParseBoolConfigValue = errors.New("error parsing bool")
 var ErrUnrecognizedConfigKey = errors.New("unrecognized config key")
 var ErrNoConfig = errors.New("no config loaded")
+var ErrConfigIO = errors.New("IO error reading config file")

@@ -237,8 +237,8 @@ func TestLineKeyValue_LineKeyValueCases(t *testing.T) {
 func TestParseConfig_ParseConfigTestCases(t *testing.T) {
 	for _, c := range parseConfigTestCases {
 		t.Run(c.name, func(t *testing.T) {
-			lines := buildConfig(c.skips, c.filters, c.replacements, c.additions)
-			settings, err := ParseConfig(strings.NewReader(strings.Join(lines, "\n")))
+			configText := buildConfigCase(c)
+			settings, err := ParseConfig(strings.NewReader(configText))
 			if !errors.Is(err, c.wantErr) {
 				t.Fatalf("Got wrong error [%v] instead of [%v]", err, c.wantErr)
 			}
