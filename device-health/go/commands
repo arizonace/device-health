@@ -1,0 +1,9 @@
+alias go-t-d='go test -v ./internal/domain'
+alias go-t-d-v='go test -v ./internal/domain'
+alias go-t-c='go test -v ./internal/config'
+alias go-t-c-v='go test -v ./internal/config'
+alias go-t-a='go test -v ./internal/app'
+alias go-t-a-v='go test -v ./internal/app'
+alias go-g-status='goose -env=none -dir ./migrations postgres "$DEVICE_HEALTH_DATABASE_URL" status
+alias go-g-up='goose -env=none -dir ./migrations postgres "$DEVICE_HEALTH_DATABASE_URL" up'
+alias go-g-down='goose -env=none -dir ./migrations postgres "$DEVICE_HEALTH_DATABASE_URL" down'
