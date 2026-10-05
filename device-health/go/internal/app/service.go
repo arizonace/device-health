@@ -12,10 +12,10 @@ type Clock func() time.Time
 type Service struct {
 	clock            Clock
 	settingsProvider SettingsProvider
-	store            ReadingStores
+	store            ReadingStore
 }
 
-func NewService(clock Clock, settingsProvider SettingsProvider, readingStore ReadingStores) *Service {
+func NewService(clock Clock, settingsProvider SettingsProvider, readingStore ReadingStore) *Service {
 	return &Service{clock: clock, settingsProvider: settingsProvider, store: readingStore}
 }
 
