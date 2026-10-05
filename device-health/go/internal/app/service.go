@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -19,7 +20,7 @@ func NewService(clock Clock, settingsProvider SettingsProvider, readingStore Rea
 	return &Service{clock: clock, settingsProvider: settingsProvider, store: readingStore}
 }
 
-func (s *Service) RecordReading(submission domain.ReadingSubmission) (domain.Reading, error) {
+func (s *Service) RecordReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
 	if (submission == domain.ReadingSubmission{}) {
 		return domain.Reading{}, ErrInvalidArgument
 	}
@@ -28,7 +29,7 @@ func (s *Service) RecordReading(submission domain.ReadingSubmission) (domain.Rea
 	if err != nil {
 		return domain.Reading{}, ErrConfigurationUnavailable
 	}
-	reading, err := s.store.InsertReading(submission)
+	reading, err := s.store.InsertReading(ctx, submission)
 	if errors.Is(err, ErrDatabaseUnavailable) || errors.Is(err, ErrReadingTimestampConflict) {
 		return domain.Reading{}, err
 	}
@@ -38,7 +39,7 @@ func (s *Service) RecordReading(submission domain.ReadingSubmission) (domain.Rea
 	return reading, nil
 }
 
-func (s *Service) FindCurrentReading(device domain.DeviceName) (*domain.Reading, error) {
+func (s *Service) FindCurrentReading(ctx context.Context, device domain.DeviceName) (*domain.Reading, error) {
 	if (device == domain.DeviceName{}) {
 		return nil, ErrInvalidArgument
 	}
@@ -47,7 +48,7 @@ func (s *Service) FindCurrentReading(device domain.DeviceName) (*domain.Reading,
 	if err != nil {
 		return nil, ErrConfigurationUnavailable
 	}
-	reading, err := s.store.FindCurrentReading(device)
+	reading, err := s.store.FindCurrentReading(ctx, device)
 	if errors.Is(err, ErrReadingNotFound) || errors.Is(err, ErrDatabaseUnavailable) {
 		return nil, err
 	} else if err != nil {
@@ -56,8 +57,8 @@ func (s *Service) FindCurrentReading(device domain.DeviceName) (*domain.Reading,
 	return reading, nil
 }
 
-func (s *Service) GetReadingRange(device domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
-	if (device == domain.DeviceName{} || timeRange == domain.TimeRange{}) {
+func (s *Service) GetReadingRange(ctx context.Context, device domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
+	if (device == domain.DeviceName{}) {
 		return nil, ErrInvalidArgument
 	}
 
@@ -65,10 +66,34 @@ func (s *Service) GetReadingRange(device domain.DeviceName, timeRange domain.Tim
 	if err != nil {
 		return []domain.Reading{}, ErrConfigurationUnavailable
 	}
-	readings, err := s.store.GetReadingRange(device, timeRange)
+	readings, err := s.store.GetReadingRange(ctx, device, timeRange)
 	if errors.Is(err, ErrDatabaseUnavailable) {
 		return nil, err
+	} else if err != nil {
+		return nil, ErrUnclassifiedDatabaseError
 	}
 
-	return readings, err
+	return readings, nil
+}
+
+func (s *Service) GetDeviceHealth(ctx context.Context, device domain.DeviceName) (domain.DeviceHealth, error) {
+	if (device == domain.DeviceName{}) {
+		return domain.DeviceHealth{}, ErrInvalidArgument
+	}
+
+	settings, err := s.settingsProvider.Settings()
+	if err != nil {
+		return domain.DeviceHealth{}, ErrConfigurationUnavailable
+	}
+	reading, err := s.FindCurrentReading(ctx, device)
+	if err != nil && !errors.Is(err, ErrReadingNotFound) {
+		return domain.DeviceHealth{}, err
+	}
+
+	healthTimestamp, err := domain.NewTimestamp(s.clock())
+	if err != nil {
+		return domain.DeviceHealth{}, ErrServiceInternalError
+	}
+	health := domain.EvaluateDeviceHealth(healthTimestamp, reading, settings)
+	return health, nil
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestService_RecordReading(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			temperature, _ := domain.NewTemperature(c.temperature)
 			submission, _ := domain.NewReadingSubmission(device, temperature)
-			reading, err := service.RecordReading(submission)
+			reading, err := service.RecordReading(context.Background(), submission)
 			if err != nil {
 				t.Fatalf("Unexpected error [%v] recording reading", err)
 			} else {
@@ -37,7 +38,7 @@ func TestService_RecordReading(t *testing.T) {
 				}
 			}
 
-			checkReading, err := store.FindCurrentReading(device)
+			checkReading, err := store.FindCurrentReading(context.Background(), device)
 			if err != nil {
 				t.Fatalf("Store cannot find reading we just stored. [%v]", err)
 			}
@@ -52,7 +53,7 @@ func TestService_RecordReading(t *testing.T) {
 }
 
 func TestService_RecordReading_DoesNothingForNoConfigurationOrInvalidArgument(t *testing.T) {
-	settingsProvider := newAppTestSettingsProvider().withResponse(nil, ErrConfigurationUnavailable)
+	settingsProvider := newAppTestSettingsProvider().withError(ErrConfigurationUnavailable)
 	store := newAppTestStore()
 	service := NewService(baseClock, settingsProvider, store)
 	device, _ := domain.NewDeviceName("red-device")
@@ -60,7 +61,7 @@ func TestService_RecordReading_DoesNothingForNoConfigurationOrInvalidArgument(t 
 	preCallCount := store.callsToInsertReading
 	temperature, _ := domain.NewTemperature(42.5)
 	submission, _ := domain.NewReadingSubmission(device, temperature)
-	_, err := service.RecordReading(submission)
+	_, err := service.RecordReading(context.Background(), submission)
 	if !errors.Is(err, ErrConfigurationUnavailable) {
 		t.Errorf("Expected ErrConfigurationUnavailable instead of [%v]", err)
 	}
@@ -70,7 +71,7 @@ func TestService_RecordReading_DoesNothingForNoConfigurationOrInvalidArgument(t 
 	}
 
 	settingsProvider = settingsProvider.withNormalSettings()
-	reading, err := service.RecordReading(domain.ReadingSubmission{})
+	reading, err := service.RecordReading(context.Background(), domain.ReadingSubmission{})
 	if err == nil {
 		t.Errorf("Did not get expected error when storing default submission but got reading [%v]", reading)
 	}
@@ -88,7 +89,7 @@ func TestService_RecordReading_ReturnsConflictForSameTimestamp(t *testing.T) {
 
 	temperature, _ := domain.NewTemperature(42.5)
 	submission, _ := domain.NewReadingSubmission(device, temperature)
-	reading, err := service.RecordReading(submission)
+	reading, err := service.RecordReading(context.Background(), submission)
 	if err != nil {
 		t.Fatalf("Unexpected error [%v] recording reading", err)
 	}
@@ -99,7 +100,7 @@ func TestService_RecordReading_ReturnsConflictForSameTimestamp(t *testing.T) {
 	// insert a new temperature at the same timestamp
 	temperature, _ = domain.NewTemperature(temperature.Value() + 1)
 	submission, _ = domain.NewReadingSubmission(device, temperature)
-	_, err = service.RecordReading(submission)
+	_, err = service.RecordReading(context.Background(), submission)
 	if !errors.Is(err, ErrReadingTimestampConflict) {
 		t.Errorf("Expected ErrReadingTimestampConflict instead of [%v]", err)
 	}
@@ -126,7 +127,7 @@ func TestService_RecordReading_PreservesPersistenceErrorCategory(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			store.testErr = c.err
-			_, err := service.RecordReading(submission)
+			_, err := service.RecordReading(context.Background(), submission)
 			if !errors.Is(err, c.wantErr) {
 				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
 			}
@@ -144,17 +145,17 @@ func TestService_FindCurrentReading(t *testing.T) {
 	submission, _ := domain.NewReadingSubmission(device, temperature)
 
 	// Check before we add a reading
-	_, err := service.FindCurrentReading(device)
+	_, err := service.FindCurrentReading(context.Background(), device)
 	if !errors.Is(err, ErrReadingNotFound) {
 		t.Errorf("Unexpected error [%v] when expecting ErrReadingNotFound.", err)
 	}
 
-	insertedReading, err := store.InsertReading(submission)
+	insertedReading, err := store.InsertReading(context.Background(), submission)
 	if err != nil {
 		t.Fatalf("Unexpected error [%v] inserting test reading.", err)
 	}
 
-	reading, err := service.FindCurrentReading(device)
+	reading, err := service.FindCurrentReading(context.Background(), device)
 	if err != nil {
 		t.Fatalf("Unexpected error [%v] getting current reading.", err)
 	}
@@ -183,7 +184,7 @@ func TestService_FindCurrentReading_PreservesPersistenceErrorCategory(t *testing
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			store.testErr = c.err
-			_, err := service.FindCurrentReading(device)
+			_, err := service.FindCurrentReading(context.Background(), device)
 			if !errors.Is(err, c.wantErr) {
 				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
 			}
@@ -201,9 +202,11 @@ func TestNewService_GetReadingRange(t *testing.T) {
 	timeRangeInstant, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute), baseTime.Add(30*time.Minute))
 	timeRange10MinutesShifted30s, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute).Add(30*time.Second), baseTime.Add(40*time.Minute).Add(30*time.Second))
 	timeRangeInstantShifted30s, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute).Add(30*time.Second), baseTime.Add(30*time.Minute).Add(30*time.Second))
+	timeRangeZeroValued := domain.TimeRange{}
+	timeRangeBeginningOfTimeTo10MinEnd, _ := domain.NewTimeRangeFromTimes(time.Time{}, baseTime.Add(40*time.Minute))
 
 	// Check before we add any readings
-	readings, err := service.GetReadingRange(device, timeRange10Minutes)
+	readings, err := service.GetReadingRange(context.Background(), device, timeRange10Minutes)
 	if err != nil {
 		t.Fatalf("Unexpected error [%v] getting empty reading range.", err)
 	}
@@ -220,15 +223,125 @@ func TestNewService_GetReadingRange(t *testing.T) {
 		{"10 minutes shifted", timeRange10MinutesShifted30s, 10},
 		{"Instant on the minute", timeRangeInstant, 1}, // inclusive of the sole endpoint
 		{"Instant between minutes", timeRangeInstantShifted30s, 0},
+		{"Zero valued", timeRangeZeroValued, 0},
+		{"Beginning of time to 10 minute end", timeRangeBeginningOfTimeTo10MinEnd, 21},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			readings, err = service.GetReadingRange(device, c.timeRange)
+			readings, err = service.GetReadingRange(context.Background(), device, c.timeRange)
 			if err != nil {
 				t.Fatalf("Unexpected error [%v] getting reading range.", err)
 			}
 			if len(readings) != c.wantCount {
 				t.Errorf("Got %v readings, expected %v", len(readings), c.wantCount)
+			}
+		})
+	}
+}
+
+func TestService_GetReadingRange_PreservesPersistenceErrorCategory(t *testing.T) {
+	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
+	store := newAppTestStore()
+	service := NewService(baseClock, settingsProvider, store)
+	device, _ := domain.NewDeviceName("red-device")
+	timeRange10Minutes, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute), baseTime.Add(40*time.Minute))
+
+	cases := []struct {
+		name    string
+		err     error
+		wantErr error
+	}{
+		{"Reading Not Found", ErrReadingNotFound, ErrUnclassifiedDatabaseError}, // ErrReadingNotFound not expected from GetReadingRange
+		{"Database Unavailable", ErrDatabaseUnavailable, ErrDatabaseUnavailable},
+		{"Unclassified database error", errors.New("unexpected database error"), ErrUnclassifiedDatabaseError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			store.testErr = c.err
+			_, err := service.GetReadingRange(context.Background(), device, timeRange10Minutes)
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestService_GetDeviceHealth(t *testing.T) {
+	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
+	store := newAppTestStore()
+	clock := settableClock{baseTime}
+	service := NewService(clock.Now, settingsProvider, store)
+	device, _ := domain.NewDeviceName("red-device")
+	narrowSettings := normalSettingsValues.withTemperatures(0, 0).asSettings()
+
+	cases := []struct {
+		name          string
+		settings      *domain.FunctionalSettings
+		settingsError error
+		storeError    error
+		temperature   float64
+		ageSeconds    int
+		wantErr       error
+		wantStatus    domain.HealthStatus
+	}{
+		{"Configuration Unavailable", nil, ErrConfigurationUnavailable, ErrDatabaseUnavailable, 0, 0, ErrConfigurationUnavailable, domain.UNKNOWN},
+		{"Database Unavailable", &normalSettings, nil, ErrDatabaseUnavailable, 0, 0, ErrDatabaseUnavailable, domain.UNKNOWN},
+		{"Unknown Device", &normalSettings, nil, ErrReadingNotFound, 0, 0, nil, domain.UNKNOWN},
+		{"Healthy Device", &normalSettings, nil, nil, 42.5, 1, nil, domain.HEALTHY},
+		{"Borderline Low", &normalSettings, nil, nil, 0, 1, nil, domain.HEALTHY},
+		{"Borderline High", &normalSettings, nil, nil, 100, 1, nil, domain.HEALTHY},
+		{"Temperature Too Low", &normalSettings, nil, nil, -1, 1, nil, domain.UNHEALTHY},
+		{"Temperature Too High", &normalSettings, nil, nil, 101, 1, nil, domain.UNHEALTHY},
+		{"Old Healthy Device", &normalSettings, nil, nil, 42.5, 301, nil, domain.OFFLINE},
+		{"Old Borderline Low", &normalSettings, nil, nil, 0, 301, nil, domain.OFFLINE},
+		{"Old Borderline High", &normalSettings, nil, nil, 100, 301, nil, domain.OFFLINE},
+		{"Old Temperature Too Low", &normalSettings, nil, nil, -1, 301, nil, domain.OFFLINE},
+		{"Old Temperature Too High", &normalSettings, nil, nil, 101, 301, nil, domain.OFFLINE},
+		{"Borderline Old Healthy Device", &normalSettings, nil, nil, 42.5, 1, nil, domain.HEALTHY},
+		{"Borderline Old Borderline Low", &normalSettings, nil, nil, 0, 300, nil, domain.HEALTHY},
+		{"Borderline Old Borderline High", &normalSettings, nil, nil, 100, 300, nil, domain.HEALTHY},
+		{"Borderline Old Temperature Too Low", &normalSettings, nil, nil, -1, 300, nil, domain.UNHEALTHY},
+		{"Borderline Old Temperature Too High", &normalSettings, nil, nil, 101, 300, nil, domain.UNHEALTHY},
+		{"Narrow Settings Healthy Device", &narrowSettings, nil, nil, 0, 1, nil, domain.HEALTHY},
+		{"Narrow Settings Low Temp", &narrowSettings, nil, nil, -0.1, 1, nil, domain.UNHEALTHY},
+		{"Narrow Settings High Temp", &narrowSettings, nil, nil, 0.1, 1, nil, domain.UNHEALTHY},
+	}
+
+	var reading domain.Reading
+	var insertError error
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if c.settingsError != nil {
+				settingsProvider.withError(c.settingsError)
+			} else {
+				settingsProvider.withSettings(*c.settings)
+			}
+			if c.storeError != nil {
+				store.testErr = c.storeError
+			} else {
+				store.testErr = nil
+				temperature, _ := domain.NewTemperature(c.temperature)
+				submission, _ := domain.NewReadingSubmission(device, temperature)
+				store._nextTime = baseTime.Add(time.Duration(-c.ageSeconds) * time.Second)
+				store.clear()
+				reading, insertError = store.InsertReading(context.Background(), submission)
+				if insertError != nil {
+					t.Fatalf("Unexpected error [%v] inserting reading into store", insertError)
+				}
+			}
+
+			health, err := service.GetDeviceHealth(context.Background(), device)
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			} else {
+				if health.Status() != c.wantStatus {
+					t.Errorf("Unexpected health status %v instead of %v", health.Status(), c.wantStatus)
+				}
+				if health.LastReading() != nil {
+					if *health.LastReading() != reading {
+						t.Errorf("Unexpected last reading: %v instead of %v", health.LastReading(), reading)
+					}
+				}
 			}
 		})
 	}

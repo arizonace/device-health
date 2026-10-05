@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
@@ -12,7 +13,35 @@ func baseClock() time.Time {
 	return baseTime
 }
 
-var normalSettings, _ = domain.NewFunctionalSettingsFromData(0, 100, 300, 60, "alpha", true)
+type settableClock struct {
+	now time.Time
+}
+
+func (s *settableClock) Now() time.Time {
+	return s.now
+}
+
+type settingsValues struct {
+	minimumTemperature      float64
+	maximumTemperature      float64
+	offlineThresholdSeconds int
+	postingPeriodSeconds    int
+	stationIdentifier       string
+	logSanitizedContent     bool
+}
+
+var normalSettingsValues = settingsValues{0, 100, 300, 60, "alpha", true}
+
+func (s *settingsValues) withTemperatures(minimum float64, maximum float64) *settingsValues {
+	return &settingsValues{minimum, maximum, s.offlineThresholdSeconds, s.postingPeriodSeconds, s.stationIdentifier, s.logSanitizedContent}
+}
+
+func (s *settingsValues) asSettings() domain.FunctionalSettings {
+	settings, _ := domain.NewFunctionalSettingsFromData(s.minimumTemperature, s.maximumTemperature, s.offlineThresholdSeconds, s.postingPeriodSeconds, s.stationIdentifier, s.logSanitizedContent)
+	return settings
+}
+
+var normalSettings = normalSettingsValues.asSettings()
 
 type nameTimestampKey struct {
 	name      string
@@ -41,7 +70,7 @@ func newAppTestStore() *appTestStore {
 		testErr:          nil, callsToInsertReading: 0, callsToFindCurrentReading: 0, callsToGetReadingRange: 0}
 }
 
-func (s *appTestStore) InsertReading(submission domain.ReadingSubmission) (domain.Reading, error) {
+func (s *appTestStore) InsertReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
 	s.callsToInsertReading += 1
 	if s.testErr != nil {
 		return domain.Reading{}, s.testErr
@@ -69,7 +98,7 @@ func (s *appTestStore) InsertReading(submission domain.ReadingSubmission) (domai
 	return reading, nil
 }
 
-func (s *appTestStore) FindCurrentReading(deviceName domain.DeviceName) (*domain.Reading, error) {
+func (s *appTestStore) FindCurrentReading(ctx context.Context, deviceName domain.DeviceName) (*domain.Reading, error) {
 	s.callsToFindCurrentReading += 1
 	if s.testErr != nil {
 		return nil, s.testErr
@@ -84,7 +113,7 @@ func (s *appTestStore) FindCurrentReading(deviceName domain.DeviceName) (*domain
 	return nil, ErrReadingNotFound
 }
 
-func (s *appTestStore) GetReadingRange(deviceName domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
+func (s *appTestStore) GetReadingRange(ctx context.Context, deviceName domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
 	s.callsToGetReadingRange += 1
 	if s.testErr != nil {
 		return nil, s.testErr
@@ -155,6 +184,11 @@ func (s *appTestStore) appendReadings(deviceNameString string, newReadings []dom
 	return nil
 }
 
+func (s *appTestStore) clear() {
+	s.deviceReadings = make(map[string][]domain.Reading)
+	s.nameTimestampMap = make(map[nameTimestampKey]*domain.Reading)
+}
+
 func (s *appTestStore) generateReadingsFromConstantTemperature(
 	deviceName domain.DeviceName,
 	startTime time.Time,
@@ -193,26 +227,32 @@ func (s *appTestStore) generateReadingsFromTemperatureSequence(
 }
 
 type appTestSettingsProvider struct {
-	settings *domain.FunctionalSettings
+	settings domain.FunctionalSettings
 	err      error
 }
 
 func newAppTestSettingsProvider() *appTestSettingsProvider {
-	return &appTestSettingsProvider{settings: nil, err: ErrConfigurationUnavailable}
+	return &appTestSettingsProvider{settings: domain.FunctionalSettings{}, err: ErrConfigurationUnavailable}
 }
 
-func (sp *appTestSettingsProvider) Settings() (*domain.FunctionalSettings, error) {
+func (sp *appTestSettingsProvider) Settings() (domain.FunctionalSettings, error) {
 	return sp.settings, sp.err
 }
 
-func (sp *appTestSettingsProvider) withResponse(settings *domain.FunctionalSettings, err error) *appTestSettingsProvider {
-	sp.settings = settings
+func (sp *appTestSettingsProvider) withError(err error) *appTestSettingsProvider {
+	sp.settings = domain.FunctionalSettings{}
 	sp.err = err
 	return sp
 }
 
+func (sp *appTestSettingsProvider) withSettings(settings domain.FunctionalSettings) *appTestSettingsProvider {
+	sp.settings = settings
+	sp.err = nil
+	return sp
+}
+
 func (sp *appTestSettingsProvider) withNormalSettings() *appTestSettingsProvider {
-	sp.settings = &normalSettings
+	sp.settings = normalSettings
 	sp.err = nil
 	return sp
 }
