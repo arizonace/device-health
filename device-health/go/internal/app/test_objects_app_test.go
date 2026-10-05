@@ -54,6 +54,7 @@ type appTestStore struct {
 	insertInterval            time.Duration
 	deviceReadings            map[string][]domain.Reading
 	nameTimestampMap          map[nameTimestampKey]*domain.Reading
+	lastCtx                   context.Context
 	testErr                   error
 	callsToInsertReading      int
 	callsToFindCurrentReading int
@@ -67,11 +68,13 @@ func newAppTestStore() *appTestStore {
 		insertInterval:   time.Minute,
 		deviceReadings:   make(map[string][]domain.Reading),
 		nameTimestampMap: make(map[nameTimestampKey]*domain.Reading),
+		lastCtx:          nil,
 		testErr:          nil, callsToInsertReading: 0, callsToFindCurrentReading: 0, callsToGetReadingRange: 0}
 }
 
 func (s *appTestStore) InsertReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
 	s.callsToInsertReading += 1
+	s.lastCtx = ctx
 	if s.testErr != nil {
 		return domain.Reading{}, s.testErr
 	}
@@ -100,6 +103,7 @@ func (s *appTestStore) InsertReading(ctx context.Context, submission domain.Read
 
 func (s *appTestStore) FindCurrentReading(ctx context.Context, deviceName domain.DeviceName) (*domain.Reading, error) {
 	s.callsToFindCurrentReading += 1
+	s.lastCtx = ctx
 	if s.testErr != nil {
 		return nil, s.testErr
 	}
@@ -115,6 +119,7 @@ func (s *appTestStore) FindCurrentReading(ctx context.Context, deviceName domain
 
 func (s *appTestStore) GetReadingRange(ctx context.Context, deviceName domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
 	s.callsToGetReadingRange += 1
+	s.lastCtx = ctx
 	if s.testErr != nil {
 		return nil, s.testErr
 	}
@@ -227,15 +232,17 @@ func (s *appTestStore) generateReadingsFromTemperatureSequence(
 }
 
 type appTestSettingsProvider struct {
-	settings domain.FunctionalSettings
-	err      error
+	settings        domain.FunctionalSettings
+	err             error
+	callsToSettings int
 }
 
 func newAppTestSettingsProvider() *appTestSettingsProvider {
-	return &appTestSettingsProvider{settings: domain.FunctionalSettings{}, err: ErrConfigurationUnavailable}
+	return &appTestSettingsProvider{settings: domain.FunctionalSettings{}, err: ErrConfigurationUnavailable, callsToSettings: 0}
 }
 
 func (sp *appTestSettingsProvider) Settings() (domain.FunctionalSettings, error) {
+	sp.callsToSettings++
 	return sp.settings, sp.err
 }
 
@@ -254,5 +261,10 @@ func (sp *appTestSettingsProvider) withSettings(settings domain.FunctionalSettin
 func (sp *appTestSettingsProvider) withNormalSettings() *appTestSettingsProvider {
 	sp.settings = normalSettings
 	sp.err = nil
+	return sp
+}
+
+func (sp *appTestSettingsProvider) resetCallCounters() *appTestSettingsProvider {
+	sp.callsToSettings = 0
 	return sp
 }

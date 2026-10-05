@@ -85,9 +85,11 @@ func (s *Service) GetDeviceHealth(ctx context.Context, device domain.DeviceName)
 	if err != nil {
 		return domain.DeviceHealth{}, ErrConfigurationUnavailable
 	}
-	reading, err := s.FindCurrentReading(ctx, device)
-	if err != nil && !errors.Is(err, ErrReadingNotFound) {
+	reading, err := s.store.FindCurrentReading(ctx, device)
+	if errors.Is(err, ErrDatabaseUnavailable) {
 		return domain.DeviceHealth{}, err
+	} else if err != nil && !errors.Is(err, ErrReadingNotFound) {
+		return domain.DeviceHealth{}, ErrUnclassifiedDatabaseError
 	}
 
 	healthTimestamp, err := domain.NewTimestamp(s.clock())

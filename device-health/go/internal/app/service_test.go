@@ -297,7 +297,7 @@ func TestService_GetDeviceHealth(t *testing.T) {
 		{"Old Borderline High", &normalSettings, nil, nil, 100, 301, nil, domain.OFFLINE},
 		{"Old Temperature Too Low", &normalSettings, nil, nil, -1, 301, nil, domain.OFFLINE},
 		{"Old Temperature Too High", &normalSettings, nil, nil, 101, 301, nil, domain.OFFLINE},
-		{"Borderline Old Healthy Device", &normalSettings, nil, nil, 42.5, 1, nil, domain.HEALTHY},
+		{"Borderline Old Healthy Device", &normalSettings, nil, nil, 42.5, 300, nil, domain.HEALTHY},
 		{"Borderline Old Borderline Low", &normalSettings, nil, nil, 0, 300, nil, domain.HEALTHY},
 		{"Borderline Old Borderline High", &normalSettings, nil, nil, 100, 300, nil, domain.HEALTHY},
 		{"Borderline Old Temperature Too Low", &normalSettings, nil, nil, -1, 300, nil, domain.UNHEALTHY},
@@ -312,9 +312,9 @@ func TestService_GetDeviceHealth(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			if c.settingsError != nil {
-				settingsProvider.withError(c.settingsError)
+				settingsProvider.withError(c.settingsError).resetCallCounters()
 			} else {
-				settingsProvider.withSettings(*c.settings)
+				settingsProvider.withSettings(*c.settings).resetCallCounters()
 			}
 			if c.storeError != nil {
 				store.testErr = c.storeError
@@ -337,12 +337,67 @@ func TestService_GetDeviceHealth(t *testing.T) {
 				if health.Status() != c.wantStatus {
 					t.Errorf("Unexpected health status %v instead of %v", health.Status(), c.wantStatus)
 				}
+				if health.Status() != domain.UNKNOWN && health.LastReading() == nil {
+					t.Errorf("Missing lastReading when status is not unknown: %v", health)
+				}
 				if health.LastReading() != nil {
 					if *health.LastReading() != reading {
 						t.Errorf("Unexpected last reading: %v instead of %v", health.LastReading(), reading)
 					}
 				}
 			}
+			if settingsProvider.callsToSettings != 1 {
+				t.Errorf("Expected 1 call to settings but got %v", settingsProvider.callsToSettings)
+			}
 		})
+	}
+}
+
+func TestService_CallsPassthroughContextAndGetSettingsOnce(t *testing.T) {
+	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
+	store := newAppTestStore()
+	service := NewService(baseClock, settingsProvider, store)
+	device, _ := domain.NewDeviceName("red-device")
+	ctx := context.Background()
+
+	temperature, _ := domain.NewTemperature(42.5)
+	submission, _ := domain.NewReadingSubmission(device, temperature)
+	_, _ = service.RecordReading(ctx, submission)
+	if ctx != store.lastCtx {
+		t.Error("Expected last context passed to store to be the same as passed to service.RecordReading")
+	}
+	if settingsProvider.callsToSettings != 1 {
+		t.Errorf("Expected service.RecordReading to call Settings 1 time but got %v", settingsProvider.callsToSettings)
+	}
+
+	store.lastCtx = nil
+	settingsProvider.resetCallCounters()
+	_, _ = service.FindCurrentReading(ctx, device)
+	if ctx != store.lastCtx {
+		t.Error("Expected last context passed to store to be the same as passed to service.FindCurrentReading")
+	}
+	if settingsProvider.callsToSettings != 1 {
+		t.Errorf("Expected service.FindCurrentReading to call Settings 1 time but got %v", settingsProvider.callsToSettings)
+	}
+
+	timeRange, _ := domain.NewTimeRangeFromTimes(baseTime, baseTime)
+	store.lastCtx = nil
+	settingsProvider.resetCallCounters()
+	_, _ = service.GetReadingRange(ctx, device, timeRange)
+	if ctx != store.lastCtx {
+		t.Error("Expected last context passed to store to be the same as passed to service.GetReadingRange")
+	}
+	if settingsProvider.callsToSettings != 1 {
+		t.Errorf("Expected service.GetReadingRange to call Settings 1 time but got %v", settingsProvider.callsToSettings)
+	}
+
+	store.lastCtx = nil
+	settingsProvider.resetCallCounters()
+	_, _ = service.GetDeviceHealth(ctx, device)
+	if ctx != store.lastCtx {
+		t.Error("Expected last context passed to store to be the same as passed to service.GetDeviceHealth")
+	}
+	if settingsProvider.callsToSettings != 1 {
+		t.Errorf("Expected service.GetDeviceHealth to call Settings 1 time but got %v", settingsProvider.callsToSettings)
 	}
 }
