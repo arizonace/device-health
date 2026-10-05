@@ -42,3 +42,13 @@ func (t TimeRange) FromInclusive() Timestamp { return t.fromInclusive }
 
 // ToInclusive returns the TimeRange's To endpoint
 func (t TimeRange) ToInclusive() Timestamp { return t.toInclusive }
+
+// IncludesTime returns true when the moment is inclusively between the TimeRange's endpoints.
+func (t TimeRange) IncludesTime(moment time.Time) bool {
+	return !(t.fromInclusive.value.After(moment) || t.toInclusive.value.Before(moment))
+}
+
+// Includes returns true when the moment is inclusively between the TimeRange's endpoints.
+func (t TimeRange) Includes(moment Timestamp) bool {
+	return t.IncludesTime(moment.value)
+}

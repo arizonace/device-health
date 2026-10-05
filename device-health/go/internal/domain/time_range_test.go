@@ -126,3 +126,45 @@ func TestTimeRange_ValueEquality(t *testing.T) {
 		t.Error("TimeRange objects created from the same input did not compare as equal.")
 	}
 }
+
+func TestTimeRange_Includes(t *testing.T) {
+	// Create a 1 second time range
+	baseTime := time.Date(2026, time.September, 16, 15, 15, 16, 0, time.UTC)
+	timeRange1Second, err := NewTimeRangeFromTimes(baseTime, baseTime.Add(time.Second))
+	if err != nil {
+		t.Fatalf("Unexpected error creating TimeRange [%v]", err)
+	}
+	timeRangeInstant, err := NewTimeRangeFromTimes(baseTime, baseTime)
+	if err != nil {
+		t.Fatalf("Unexpected error creating TimeRange [%v]", err)
+	}
+
+	cases := []struct {
+		name      string
+		timeRange TimeRange
+		moment    time.Time
+		want      bool
+	}{
+		{"before start", timeRange1Second, timeRange1Second.FromInclusive().Value().Add(-500 * time.Millisecond), false},
+		{"at start", timeRange1Second, timeRange1Second.FromInclusive().Value(), true},
+		{"after start", timeRange1Second, timeRange1Second.FromInclusive().Value().Add(500 * time.Millisecond), true},
+		{"at end", timeRange1Second, timeRange1Second.ToInclusive().Value(), true},
+		{"after end", timeRange1Second, timeRange1Second.ToInclusive().Value().Add(500 * time.Millisecond), false},
+		{"before instant", timeRangeInstant, timeRangeInstant.FromInclusive().Value().Add(-500 * time.Millisecond), false},
+		{"at instant", timeRangeInstant, timeRangeInstant.FromInclusive().Value(), true},
+		{"after instant", timeRangeInstant, timeRangeInstant.FromInclusive().Value().Add(500 * time.Millisecond), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {})
+		if c.timeRange.IncludesTime(c.moment) != c.want {
+			t.Errorf("TimeRange[%v].IncludesTime(%v) did not return the expected value %v", c.timeRange, c.moment, c.want)
+		}
+		moment, err := NewTimestamp(c.moment)
+		if err != nil {
+			t.Fatalf("Unexpected error creating TimeStamp [%v]", err)
+		}
+		if c.timeRange.Includes(moment) != c.want {
+			t.Errorf("TimeRange[%v].Includes(%v) did not return the expected value %v", c.timeRange, moment, c.want)
+		}
+	}
+}
