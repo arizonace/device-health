@@ -64,7 +64,7 @@ func (s *Service) GetReadingRange(ctx context.Context, device domain.DeviceName,
 
 	_, err := s.settingsProvider.Settings()
 	if err != nil {
-		return []domain.Reading{}, ErrConfigurationUnavailable
+		return nil, ErrConfigurationUnavailable
 	}
 	readings, err := s.store.GetReadingRange(ctx, device, timeRange)
 	if errors.Is(err, ErrDatabaseUnavailable) {

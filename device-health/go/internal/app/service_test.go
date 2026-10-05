@@ -109,7 +109,6 @@ func TestService_RecordReading_ReturnsConflictForSameTimestamp(t *testing.T) {
 func TestService_RecordReading_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
 	store := newAppTestStore()
-	store.insertInterval = 0 // don't advance the test clock on insert.
 	service := NewService(baseClock, settingsProvider, store)
 	device, _ := domain.NewDeviceName("red-device")
 	temperature, _ := domain.NewTemperature(42.5)
@@ -127,9 +126,12 @@ func TestService_RecordReading_PreservesPersistenceErrorCategory(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			store.testErr = c.err
-			_, err := service.RecordReading(context.Background(), submission)
+			reading, err := service.RecordReading(context.Background(), submission)
 			if !errors.Is(err, c.wantErr) {
 				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+			if (reading != domain.Reading{}) {
+				t.Errorf("Unexpected reading [%v] instead of empty.", reading)
 			}
 		})
 	}
@@ -168,7 +170,6 @@ func TestService_FindCurrentReading(t *testing.T) {
 func TestService_FindCurrentReading_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
 	store := newAppTestStore()
-	store.insertInterval = 0 // don't advance the test clock on insert.
 	service := NewService(baseClock, settingsProvider, store)
 	device, _ := domain.NewDeviceName("red-device")
 
@@ -184,9 +185,12 @@ func TestService_FindCurrentReading_PreservesPersistenceErrorCategory(t *testing
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			store.testErr = c.err
-			_, err := service.FindCurrentReading(context.Background(), device)
+			reading, err := service.FindCurrentReading(context.Background(), device)
 			if !errors.Is(err, c.wantErr) {
 				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+			if reading != nil {
+				t.Errorf("Unexpected reading [%v] instead of nil", reading)
 			}
 		})
 	}
@@ -258,9 +262,12 @@ func TestService_GetReadingRange_PreservesPersistenceErrorCategory(t *testing.T)
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			store.testErr = c.err
-			_, err := service.GetReadingRange(context.Background(), device, timeRange10Minutes)
+			readings, err := service.GetReadingRange(context.Background(), device, timeRange10Minutes)
 			if !errors.Is(err, c.wantErr) {
 				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+			if readings != nil {
+				t.Errorf("Unexpected readings [%v] instead of nil", readings)
 			}
 		})
 	}
@@ -348,6 +355,35 @@ func TestService_GetDeviceHealth(t *testing.T) {
 			}
 			if settingsProvider.callsToSettings != 1 {
 				t.Errorf("Expected 1 call to settings but got %v", settingsProvider.callsToSettings)
+			}
+		})
+	}
+}
+
+func TestService_GetDeviceHealth_PreservesPersistenceErrorCategory(t *testing.T) {
+	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
+	store := newAppTestStore()
+	service := NewService(baseClock, settingsProvider, store)
+	device, _ := domain.NewDeviceName("red-device")
+
+	cases := []struct {
+		name    string
+		err     error
+		wantErr error
+	}{
+		{"Reading Not Found", ErrReadingNotFound, nil}, // ErrReadingNotFound returns UNKNOWN (with no error) (tested elsewhere)
+		{"Database Unavailable", ErrDatabaseUnavailable, ErrDatabaseUnavailable},
+		{"Unclassified database error", errors.New("unexpected database error"), ErrUnclassifiedDatabaseError},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			store.testErr = c.err
+			health, err := service.GetDeviceHealth(context.Background(), device)
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+			if (health != domain.DeviceHealth{}) {
+				t.Errorf("Unexpected reading [%v] instead of empty", health)
 			}
 		})
 	}
