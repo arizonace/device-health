@@ -437,3 +437,33 @@ func TestService_CallsPassthroughContextAndGetSettingsOnce(t *testing.T) {
 		t.Errorf("Expected service.GetDeviceHealth to call Settings 1 time but got %v", settingsProvider.callsToSettings)
 	}
 }
+
+func TestService_ReturnsDatabaseUnavailable(t *testing.T) {
+	settingsProvider := newAppTestSettingsProvider().withNormalSettings()
+	service := NewService(baseClock, settingsProvider, nil)
+	device, _ := domain.NewDeviceName("red-device")
+	ctx := context.Background()
+
+	temperature, _ := domain.NewTemperature(42.5)
+	submission, _ := domain.NewReadingSubmission(device, temperature)
+	_, err := service.RecordReading(ctx, submission)
+	if !errors.Is(err, ErrDatabaseUnavailable) {
+		t.Errorf("Expected ErrDatabaseUnavailable when calling RecordReading, not [%v]", err)
+	}
+
+	_, err = service.FindCurrentReading(ctx, device)
+	if !errors.Is(err, ErrDatabaseUnavailable) {
+		t.Errorf("Expected ErrDatabaseUnavailable when calling FindCurrentReading, not [%v]", err)
+	}
+
+	timeRange, _ := domain.NewTimeRangeFromTimes(baseTime, baseTime)
+	_, err = service.GetReadingRange(ctx, device, timeRange)
+	if !errors.Is(err, ErrDatabaseUnavailable) {
+		t.Errorf("Expected ErrDatabaseUnavailable when calling GetReadingRange, not [%v]", err)
+	}
+
+	_, err = service.GetDeviceHealth(ctx, device)
+	if !errors.Is(err, ErrDatabaseUnavailable) {
+		t.Errorf("Expected ErrDatabaseUnavailable when calling GetDeviceHealth, not [%v]", err)
+	}
+}
