@@ -2,20 +2,20 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestNewTimestamp_Rounding(t *testing.T) {
-	baseTime := time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.UTC)
 	cases := []struct {
 		name string
 		t    time.Time
 		want time.Time
 	}{
-		{"ExactMillisecond", baseTime, baseTime},
-		{"OneMicrosecondAbove", baseTime.Add(time.Microsecond), baseTime},
-		{"OneMicrosecondBelowTruncatesDown", baseTime.Add(-time.Microsecond), baseTime.Add(-time.Millisecond)},
+		{"ExactMillisecond", goodTime, goodTime},
+		{"OneMicrosecondAbove", goodTime.Add(time.Microsecond), goodTime},
+		{"OneMicrosecondBelowTruncatesDown", goodTime.Add(-time.Microsecond), goodTime.Add(-time.Millisecond)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -32,16 +32,15 @@ func TestNewTimestamp_Rounding(t *testing.T) {
 }
 
 func TestNewTimestamp_Errors(t *testing.T) {
-	baseTime := time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.UTC)
 	cases := []struct {
 		name string
 		t    time.Time
 	}{
-		{"In-Non-UTC", baseTime.In(time.FixedZone("UTC-5", -5*60*60))},
+		{"In-Non-UTC", goodTime.In(time.FixedZone("UTC-5", -5*60*60))},
 		{"Constructed-Local", time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.Local)},
 		{"Constructed-Non-UTC-Ahead", time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.FixedZone("UTC-5", 5*60*60))},
 		{"Constructed-Non-UTC-Behind", time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.FixedZone("UTC-5", -5*60*60))},
-		{"In-Non-UTC-0", baseTime.In(time.FixedZone("UTC-0", 0))},
+		{"In-Non-UTC-0", goodTime.In(time.FixedZone("UTC-0", 0))},
 		{"Constructed-Non-UTC-0", time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.FixedZone("UTC+0", 0))},
 	}
 	for _, c := range cases {
@@ -109,6 +108,48 @@ func TestDefaultTimeIsUtc_Confirmation(t *testing.T) {
 	var explicitDefault = time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC)
 	if explicitDefault != defaultTime {
 		t.Errorf("ExplicitTime is %+v and default time is %#v", explicitDefault, defaultTime)
+	}
+}
+
+func TestNewTimestamp_Strings(t *testing.T) {
+	cases := []struct {
+		name string
+		t    time.Time
+	}{
+		{"ExactSecond", goodTime.Truncate(time.Second)},
+		{"ExactSecond plus microsecond", goodTime.Truncate(time.Second).Add(time.Microsecond)},
+		{"ExactSecond minus microsecond", goodTime.Truncate(time.Second).Add(-time.Microsecond)},
+		{"ExactMillisecond", goodTime},
+		{"OneMicrosecondAbove", goodTime.Add(time.Microsecond)},
+		{"OneMicrosecondBelowTruncatesDown", goodTime.Add(-time.Microsecond)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ts, err := NewTimestamp(c.t)
+			if err != nil {
+				t.Fatalf("NewTimestamp(%v) caused exception %v", c.t, err)
+			}
+
+			tStr := ts.String()
+			if !strings.HasSuffix(tStr, "Z") {
+				t.Errorf("Timestamp string %s does not end in Z", tStr)
+			}
+			_, fraction, found := strings.Cut(tStr, ".")
+			if !found {
+				t.Errorf("NewTimestamp(%v) did not produce fraction in string %s", c.t, tStr)
+			} else {
+				if len(fraction) != 4 {
+					t.Errorf("NewTimestamp(%v) produced fraction of unexpected length in string %s", c.t, fraction)
+				}
+			}
+
+			tParsed, err := time.Parse(time.RFC3339Nano, tStr)
+			if err != nil {
+				t.Errorf("Error [%v] parsing %s for %s", err, tStr, c.t)
+			} else if tParsed != ts.Value() {
+				t.Errorf("Parsed time %s unequal to stored time %s", tParsed, ts.Value())
+			}
+		})
 	}
 }
 

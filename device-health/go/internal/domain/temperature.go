@@ -1,6 +1,9 @@
 package domain
 
-import "math"
+import (
+	"fmt"
+	"math"
+)
 
 // Temperature contains a float64 pre-valiated to be a finite number, not NaN and not either infinity.
 type Temperature struct {
@@ -19,3 +22,5 @@ func NewTemperature(f float64) (Temperature, error) {
 
 // Value returns the Temperature's validated numeric value.
 func (t Temperature) Value() float64 { return t.value }
+
+func (t Temperature) String() string { return fmt.Sprintf("%v", t.value) }

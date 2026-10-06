@@ -23,7 +23,7 @@ var goodMinimumTemperature, _ = NewTemperature(goodMinTempVal)
 var goodMaximumTemperature, _ = NewTemperature(goodMaxTempVal)
 
 var defaultTime = time.Time{}
-var goodTime = time.Date(2026, time.September, 25, 12, 34, 56, 789_000_000, time.UTC)
+var goodTime = time.Date(2026, time.September, 25, 12, 23, 34, 456_000_000, time.UTC)
 var explicitAllZerosUtc = time.Date(0, 0, 0, 0, 0, 0, 0, time.UTC)
 
 var defaultTimestamp = Timestamp{}

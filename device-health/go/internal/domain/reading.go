@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"time"
 )
 
@@ -56,3 +57,7 @@ func (r Reading) Temperature() Temperature { return r.temperature }
 
 // Timestamp returns the reading's UTC, millisecond-precision timestamp.
 func (r Reading) Timestamp() Timestamp { return r.timestamp }
+
+func (r Reading) String() string {
+	return fmt.Sprintf("%d,%s,%v,%s", r.readingID, r.device, r.temperature.value, r.timestamp)
+}

@@ -3,6 +3,8 @@ package domain
 import (
 	"errors"
 	"math"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,6 +48,36 @@ func TestNewReading_Cases(t *testing.T) {
 			}
 			if c.timestamp != reading.Timestamp() {
 				t.Errorf("Wrong timestamp: expected %v got %v", goodTimestamp, reading.Timestamp())
+			}
+
+			rStr := reading.String()
+			parts := strings.Split(rStr, ",")
+			if len(parts) != 4 {
+				t.Errorf("Wrong number of fields in reading string: expected 4 got %v for %s", len(parts), reading)
+			} else {
+				parsedID, err := strconv.Atoi(parts[0])
+				if err != nil {
+					t.Errorf("Error [%v] parsing readingID %s", err, parts[0])
+				} else if int64(parsedID) != readingID {
+					t.Errorf("Wrong readingID: expected %v, got %v", readingID, parsedID)
+				}
+				if parts[1] != goodDeviceName.String() {
+					t.Errorf("Wrong deviceName: expected %v, got %v", goodDeviceName, parts[1])
+				}
+				parsedTemperature, err := strconv.ParseFloat(parts[2], 64)
+				if err != nil {
+					t.Errorf("Error [%v] parsing readingTemperature %s", err, parts[2])
+				} else if parsedTemperature != c.temperature.Value() {
+					t.Errorf("Wrong temperature: expected %v got %v", c.temperature.Value(), parsedTemperature)
+				}
+				parsedTimestamp, err := time.Parse(time.RFC3339Nano, parts[3])
+				if err != nil {
+					if c.timestamp.Value().Year() >= 0 { // Don't report errors for invalid times.
+						t.Errorf("Error [%v] parsing readingTimestamp %s", err, parts[3])
+					}
+				} else if parsedTimestamp != c.timestamp.Value() {
+					t.Errorf("Wrong timestamp: expected %v got %v", c.timestamp.Value(), parsedTimestamp)
+				}
 			}
 		})
 	}

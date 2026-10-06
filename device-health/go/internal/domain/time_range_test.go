@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -88,6 +89,24 @@ func TestNewTimeRangeFromTimes(t *testing.T) {
 				}
 				if c.to.Truncate(time.Millisecond) != r.ToInclusive().Value() {
 					t.Errorf("NewTimeRangeFromTimes(to: %v) resulted in to: %v", c.to, r.ToInclusive().Value())
+				}
+
+				rStr := r.String()
+				if strings.HasPrefix(rStr, "[") && strings.HasSuffix(rStr, "]") {
+					rStr = strings.TrimSuffix(strings.TrimPrefix(rStr, "["), "]")
+				} else {
+					t.Errorf("Expected bracketed string not found in %s", rStr)
+				}
+				fromStr, toStr, found := strings.Cut(rStr, ">->")
+				if !found {
+					t.Errorf("Unexpected string %s", rStr)
+				} else {
+					if fromStr != r.FromInclusive().String() {
+						t.Errorf("Unexpected from string %s instead of %s", fromStr, r.FromInclusive().String())
+					}
+					if toStr != r.ToInclusive().String() {
+						t.Errorf("Unexpected to string %s instead of %s", toStr, r.ToInclusive().String())
+					}
 				}
 			}
 		})

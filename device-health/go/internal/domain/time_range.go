@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // TimeRange contains a pair of Timestamp endpoints pre-validated
 // such that fromInclusive is not after toInclusive. Both endpoints
@@ -51,4 +54,8 @@ func (t TimeRange) IncludesTime(moment time.Time) bool {
 // Includes returns true when the moment is inclusively between the TimeRange's endpoints.
 func (t TimeRange) Includes(moment Timestamp) bool {
 	return t.IncludesTime(moment.value)
+}
+
+func (t TimeRange) String() string {
+	return fmt.Sprintf("[%s>->%s]", t.fromInclusive.String(), t.toInclusive.String())
 }

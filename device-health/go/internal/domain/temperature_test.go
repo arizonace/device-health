@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"testing"
 )
@@ -39,6 +40,12 @@ func TestNewTemperature(t *testing.T) {
 				value := temperature.Value()
 				if value != c.input {
 					t.Errorf("NewTemperature((%f) returned Temperature with unexpected Value: %f", c.input, value)
+				}
+
+				vSprint := fmt.Sprintf("%v", value)
+				tSprint := fmt.Sprintf("%s", temperature)
+				if vSprint != tSprint {
+					t.Errorf("Expected equal strings Sprintf(%%v)-value=%s, Sprintf(%%s)-temperature=%s", vSprint, tSprint)
 				}
 			}
 		})
