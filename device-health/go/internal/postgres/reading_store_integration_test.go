@@ -95,7 +95,7 @@ func getPracticeTestReadingStore(t *testing.T) *ReadingStore {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := NewReadingStore(poolConfig, context.Background(), log.New(os.Stderr, "", log.LstdFlags))
+	store, err := NewReadingStore(poolConfig, context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
