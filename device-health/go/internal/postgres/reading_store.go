@@ -3,31 +3,39 @@ package postgres
 import (
 	"context"
 	"errors"
-	"log"
-	"os"
 	"strings"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrorLogger is an injectable narrow interface used by ConfigFileManager for logging
+// ErrorLogger is an injectable narrow interface used for logging
 type ErrorLogger interface {
 	Printf(format string, args ...any)
 }
 
-// ReadingStore communicates with the PostgreSQL database
+// NullLogger implements ErrorLogger by ignoring log requests.
+type NullLogger struct {
+}
+
+func (n *NullLogger) Printf(format string, args ...any) {}
+
+// ReadingStore communicates with the PostgreSQL database.
 type ReadingStore struct {
 	poolConfig *pgxpool.Config
 	pool       *pgxpool.Pool
 	logger     ErrorLogger
 }
 
-func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context) (*ReadingStore, error) {
-	logger := log.New(os.Stderr, "", log.LstdFlags)
+// NewReadingStore creates a ReadingStore.
+func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context, logger ErrorLogger) (*ReadingStore, error) {
+	if logger == nil {
+		logger = &NullLogger{}
+	}
 	pool, connErr := pgxpool.NewWithConfig(ctx, poolConfig)
 	if connErr != nil {
 		logger.Printf("Failed to connect to database: %v", connErr)
@@ -36,6 +44,7 @@ func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context) (*ReadingS
 	return &ReadingStore{pool: pool, poolConfig: poolConfig, logger: logger}, nil
 }
 
+// Close closes the pool held by the ReadingStore.
 func (r *ReadingStore) Close() {
 	if r.pool != nil {
 		r.pool.Close()
@@ -46,24 +55,28 @@ func (r *ReadingStore) Close() {
 	}
 }
 
-func isUniqueConstraintViolation(err error) bool {
-	if strings.Contains(err.Error(), "SQLSTATE 23505") || strings.Contains(err.Error(), "unique constraint") {
-		return true
-	}
-	return false
-}
-
 func (r *ReadingStore) logAndClassifyError(err error, when string) error {
+	r.logger.Printf("Error [%v] when %s.", err, when)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.ErrReadingNotFound
-	} else if isUniqueConstraintViolation(err) {
-		return app.ErrReadingTimestampConflict
-	} else {
-		r.logger.Printf("Error [%v] when %s.", err, when)
-		return app.ErrUnclassifiedDatabaseError
 	}
+
+	var pgconnErr *pgconn.PgError = nil
+	if errors.As(err, &pgconnErr) {
+		if pgconnErr.Code == "23505" && pgconnErr.ConstraintName == "uq_go_readings_device_name_timestamp" {
+			return app.ErrReadingTimestampConflict
+		}
+	}
+
+	if strings.Contains(err.Error(), "closed pool") {
+		r.logger.Printf("Error [%v] when %s.", err, when)
+		return app.ErrDatabaseUnavailable
+	}
+
+	return app.ErrUnclassifiedDatabaseError
 }
 
+// InsertReading takes a ReadingSubmission and inserts it into the table as a reading row and returns the Reading.
 func (r *ReadingStore) InsertReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
 	sql := "INSERT INTO go_readings (device_name, value) VALUES ($1, $2) RETURNING reading_id, timestamp;"
 	result := r.pool.QueryRow(ctx, sql, submission.Device().String(), submission.Temperature().Value())
@@ -82,6 +95,7 @@ func (r *ReadingStore) InsertReading(ctx context.Context, submission domain.Read
 	return reading, nil
 }
 
+// FindCurrentReading finds the last inserted Reading (by reading_id) for a device.
 func (r *ReadingStore) FindCurrentReading(ctx context.Context, deviceName domain.DeviceName) (*domain.Reading, error) {
 	sql := "SELECT reading_id, device_name, value, timestamp FROM go_readings WHERE device_name = $1 ORDER BY reading_id DESC LIMIT 1;"
 	query := r.pool.QueryRow(ctx, sql, deviceName.String())
@@ -102,6 +116,7 @@ func (r *ReadingStore) FindCurrentReading(ctx context.Context, deviceName domain
 	return &reading, nil
 }
 
+// GetReadingRange gets all readings for a device within an inclusive time range.
 func (r *ReadingStore) GetReadingRange(ctx context.Context, deviceName domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
 	sql := "SELECT reading_id, device_name, value, timestamp FROM go_readings WHERE device_name = $1 AND timestamp >= $2 AND timestamp <= $3 ORDER BY timestamp;"
 	rows, err := r.pool.Query(ctx, sql, deviceName.String(), timeRange.FromInclusive().Value(), timeRange.ToInclusive().Value())
@@ -133,6 +148,7 @@ func (r *ReadingStore) GetReadingRange(ctx context.Context, deviceName domain.De
 	return readings, nil
 }
 
+// Ping issues a ping command against the database to verify a connection.
 func (r *ReadingStore) Ping(ctx context.Context) error {
 	err := r.pool.Ping(ctx)
 	if err != nil {

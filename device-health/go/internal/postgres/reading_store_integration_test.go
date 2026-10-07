@@ -5,7 +5,10 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +16,8 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
 )
 
 const testEnvDbUrlVar = "DEVICE_HEALTH_TEST_DATABASE_URL"
@@ -34,6 +39,51 @@ func getPracticeTestDbConfig() (*pgxpool.Config, error) {
 	return poolConfig, nil
 }
 
+func TestMain(m *testing.M) {
+	config, err := getPracticeTestDbConfig()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "integration test database configuration is invalid")
+		os.Exit(1)
+	}
+
+	ctx := context.Background()
+	db := stdlib.OpenDB(*config.ConnConfig)
+
+	if err := db.PingContext(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, "cannot connect to integration test database")
+		_ = db.Close()
+		os.Exit(1)
+	}
+
+	for _, statement := range []string{
+		"DROP TABLE IF EXISTS public.go_readings",
+		"DROP TABLE IF EXISTS public.goose_db_version",
+	} {
+		if _, err := db.ExecContext(ctx, statement); err != nil {
+			fmt.Fprintln(os.Stderr, "could not reset Go migration state")
+			_ = db.Close()
+			os.Exit(1)
+		}
+	}
+
+	if err := goose.SetDialect("postgres"); err != nil {
+		fmt.Fprintln(os.Stderr, "could not configure Goose")
+		_ = db.Close()
+		os.Exit(1)
+	}
+
+	migrationDirectory := filepath.Join("..", "..", "migrations")
+	if err := goose.UpContext(ctx, db, migrationDirectory); err != nil {
+		fmt.Fprintln(os.Stderr, "could not apply Go migrations")
+		_ = db.Close()
+		os.Exit(1)
+	}
+
+	exitCode := m.Run()
+	_ = db.Close()
+	os.Exit(exitCode)
+}
+
 func getPracticeTestReadingStore(t *testing.T) *ReadingStore {
 	t.Helper()
 
@@ -41,7 +91,7 @@ func getPracticeTestReadingStore(t *testing.T) *ReadingStore {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := NewReadingStore(poolConfig, context.Background())
+	store, err := NewReadingStore(poolConfig, context.Background(), log.New(os.Stderr, "", log.LstdFlags))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +194,7 @@ func TestReadingStore_FindCurrentReading(t *testing.T) {
 	}
 
 	device, _ = domain.NewDeviceName("red-device")
-	_ = insertTimestampedReading(t, store, device, time.Now(), 42.5)
+	_ = insertTimestampedReading(t, store, device, baseTime, 42.5)
 
 	reading, err := store.FindCurrentReading(context.Background(), device)
 	if err != nil {
@@ -208,5 +258,15 @@ func TestReadingStoreDatabase_UniqueConstraint(t *testing.T) {
 				t.Errorf("Unexpected error [%v] instead of unique constraint violation.", err)
 			}
 		}
+	}
+}
+
+func TestReadingStoreDatabase_ClosedPool(t *testing.T) {
+	store := getPracticeTestReadingStore(t)
+	store.pool.Close()
+	device, _ := domain.NewDeviceName("red-device")
+	_, err := store.FindCurrentReading(context.Background(), device)
+	if !errors.Is(err, app.ErrDatabaseUnavailable) {
+		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable", err)
 	}
 }
