@@ -3,7 +3,6 @@ package postgres
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
@@ -11,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/puddle/v2"
 )
 
 // ErrorLogger is an injectable narrow interface used for logging
@@ -26,9 +26,8 @@ func (n *NullLogger) Printf(format string, args ...any) {}
 
 // ReadingStore communicates with the PostgreSQL database.
 type ReadingStore struct {
-	poolConfig *pgxpool.Config
-	pool       *pgxpool.Pool
-	logger     ErrorLogger
+	pool   *pgxpool.Pool
+	logger ErrorLogger
 }
 
 // NewReadingStore creates a ReadingStore.
@@ -38,41 +37,58 @@ func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context, logger Err
 	}
 	pool, connErr := pgxpool.NewWithConfig(ctx, poolConfig)
 	if connErr != nil {
-		logger.Printf("Failed to connect to database: %v", connErr)
-		return nil, ErrFailedConnect
+		return nil, logAndClassifyError(logger, connErr, "connecting to postgres")
 	}
-	return &ReadingStore{pool: pool, poolConfig: poolConfig, logger: logger}, nil
+	logger.Printf("connected to %s", poolConfig.ConnConfig.Database)
+	return &ReadingStore{pool: pool, logger: logger}, nil
 }
 
 // Close closes the pool held by the ReadingStore.
 func (r *ReadingStore) Close() {
 	if r.pool != nil {
 		r.pool.Close()
-		r.pool = nil
-	}
-	if r.poolConfig != nil {
-		r.poolConfig = nil
 	}
 }
 
-func (r *ReadingStore) logAndClassifyError(err error, when string) error {
-	r.logger.Printf("Error [%v] when %s.", err, when)
+func logAndClassifyError(logger ErrorLogger, err error, when string) error {
+	if errors.Is(err, app.ErrUnclassifiedDatabaseError) {
+		return err // the error is already classified at the app layer
+	}
+
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.ErrReadingNotFound
 	}
 
-	var pgconnErr *pgconn.PgError = nil
-	if errors.As(err, &pgconnErr) {
-		if pgconnErr.Code == "23505" && pgconnErr.ConstraintName == "uq_go_readings_device_name_timestamp" {
+	if errors.Is(err, puddle.ErrClosedPool) {
+		return app.ErrDatabaseUnavailable
+	}
+
+	if errors.Is(err, puddle.ErrNotAvailable) {
+		return app.ErrDatabaseUnavailable
+	}
+
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		if pgErr.Code == "23505" && pgErr.ConstraintName == "uq_go_readings_device_name_timestamp" {
 			return app.ErrReadingTimestampConflict
 		}
 	}
 
-	if strings.Contains(err.Error(), "closed pool") {
-		r.logger.Printf("Error [%v] when %s.", err, when)
+	var pgConnErr *pgconn.ConnectError
+	if errors.As(err, &pgConnErr) {
 		return app.ErrDatabaseUnavailable
 	}
 
+	logger.Printf("Error [%v] when %s.", err, when)
+	return app.ErrUnclassifiedDatabaseError
+}
+
+func (r *ReadingStore) logAndClassifyError(err error, when string) error {
+	return logAndClassifyError(r.logger, err, when)
+}
+
+func (r *ReadingStore) invalidReadingData(err error, id int64, deviceName string, temperature float64, timestamp time.Time, when string) error {
+	r.logger.Printf("Invalid reading data id: %d, deviceName: '%s', temperature: %v, timestamp: %v, when %s, err: [%v]", id, deviceName, temperature, timestamp, when, err)
 	return app.ErrUnclassifiedDatabaseError
 }
 
@@ -89,8 +105,7 @@ func (r *ReadingStore) InsertReading(ctx context.Context, submission domain.Read
 	}
 	reading, err := domain.NewReadingFromData(rowReadingId, submission.Device().String(), submission.Temperature().Value(), readingTimestamp.UTC())
 	if err != nil {
-		r.logger.Printf("Error [%v] creating reading object with %v,%v,%v,%v", err, rowReadingId, submission.Device().String(), submission.Temperature().Value(), readingTimestamp.UTC())
-		return domain.Reading{}, ErrDataShape
+		return domain.Reading{}, r.invalidReadingData(err, rowReadingId, submission.Device().String(), submission.Temperature().Value(), readingTimestamp.UTC(), "inserting reading")
 	}
 	return reading, nil
 }
@@ -106,12 +121,11 @@ func (r *ReadingStore) FindCurrentReading(ctx context.Context, deviceName domain
 	var readingTimestamp time.Time
 	err := query.Scan(&rowReadingId, &readingName, &readingValue, &readingTimestamp)
 	if err != nil {
-		return nil, r.logAndClassifyError(err, "querying for reading")
+		return nil, r.logAndClassifyError(err, "finding reading")
 	}
 	reading, err := domain.NewReadingFromData(rowReadingId, readingName, readingValue, readingTimestamp.UTC())
 	if err != nil {
-		r.logger.Printf("Error [%v] creating reading object with %v,%v,%v,%v", err, rowReadingId, readingName, readingValue, readingTimestamp.UTC())
-		return nil, ErrDataShape
+		return nil, r.invalidReadingData(err, rowReadingId, readingName, readingValue, readingTimestamp.UTC(), "finding reading")
 	}
 	return &reading, nil
 }
@@ -123,7 +137,7 @@ func (r *ReadingStore) GetReadingRange(ctx context.Context, deviceName domain.De
 	if errors.Is(err, pgx.ErrNoRows) {
 		return []domain.Reading{}, nil
 	} else if err != nil {
-		return nil, r.logAndClassifyError(err, "querying for readings")
+		return nil, r.logAndClassifyError(err, "querying for reading range")
 	}
 
 	readings := make([]domain.Reading, 0)
@@ -134,15 +148,14 @@ func (r *ReadingStore) GetReadingRange(ctx context.Context, deviceName domain.De
 	_, err = pgx.ForEachRow(rows, []any{&id, &name, &value, &timestamp}, func() error {
 		reading, err := domain.NewReadingFromData(id, name, value, timestamp.UTC())
 		if err != nil {
-			r.logger.Printf("Error [%v] creating reading object with %v,%v,%v,%v.", err, id, name, value, timestamp.UTC())
-			return ErrDataShape
+			return r.invalidReadingData(err, id, name, value, timestamp.UTC(), "creating reading object")
 		} else {
 			readings = append(readings, reading)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, r.logAndClassifyError(err, "getting readings")
+		return nil, r.logAndClassifyError(err, "getting reading range")
 	}
 
 	return readings, nil
@@ -152,8 +165,7 @@ func (r *ReadingStore) GetReadingRange(ctx context.Context, deviceName domain.De
 func (r *ReadingStore) Ping(ctx context.Context) error {
 	err := r.pool.Ping(ctx)
 	if err != nil {
-		r.logger.Printf("Error pinging database: %v", err)
-		return app.ErrDatabaseUnavailable
+		return r.logAndClassifyError(err, "pinging database")
 	}
 	return nil
 }

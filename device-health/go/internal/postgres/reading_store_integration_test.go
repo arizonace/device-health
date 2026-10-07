@@ -22,6 +22,8 @@ import (
 
 const testEnvDbUrlVar = "DEVICE_HEALTH_TEST_DATABASE_URL"
 
+var ErrWrongTestDb = errors.New("wrong database for integration tests")
+
 var baseTime = time.Date(2026, time.September, 25, 12, 23, 34, 456_000_000, time.UTC)
 
 func getPracticeTestDbConfig() (*pgxpool.Config, error) {
@@ -34,7 +36,7 @@ func getPracticeTestDbConfig() (*pgxpool.Config, error) {
 		return nil, ErrInvalidEnv
 	}
 	if poolConfig.ConnConfig.Database != "practice_test" {
-		return nil, ErrWrongDb
+		return nil, ErrWrongTestDb
 	}
 	return poolConfig, nil
 }
@@ -263,10 +265,38 @@ func TestReadingStoreDatabase_UniqueConstraint(t *testing.T) {
 
 func TestReadingStoreDatabase_ClosedPool(t *testing.T) {
 	store := getPracticeTestReadingStore(t)
-	store.pool.Close()
+	store.Close()
 	device, _ := domain.NewDeviceName("red-device")
 	_, err := store.FindCurrentReading(context.Background(), device)
 	if !errors.Is(err, app.ErrDatabaseUnavailable) {
+		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable", err)
+	}
+
+	// Call close and find again.
+	store.Close()
+	_, err = store.FindCurrentReading(context.Background(), device)
+	if !errors.Is(err, app.ErrDatabaseUnavailable) {
+		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable on second call", err)
+	}
+}
+
+func TestReadingStoreDatabase_BadDatabase(t *testing.T) {
+	poolConfig, err := getPracticeTestDbConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	poolConfig.ConnConfig.Database = "bad-database"
+	store, err := NewReadingStore(poolConfig, context.Background(), log.New(os.Stderr, "", log.LstdFlags))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		store.Close()
+	})
+
+	pingErr := store.Ping(context.Background())
+	if !errors.Is(pingErr, app.ErrDatabaseUnavailable) {
 		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable", err)
 	}
 }
