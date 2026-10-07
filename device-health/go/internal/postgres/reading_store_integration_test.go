@@ -410,7 +410,7 @@ func TestReadingStoreDatabase_ClosedPool(t *testing.T) {
 		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable", err)
 	}
 
-	// Call close and find again.
+	// Call close and find and Ping again.
 	store.Close()
 	_, err = store.FindCurrentReading(context.Background(), device)
 	if !errors.Is(err, app.ErrDatabaseUnavailable) {
@@ -432,7 +432,7 @@ func TestReadingStoreDatabase_BadDatabase(t *testing.T) {
 	poolConfig.ConnConfig.Database = "bad-database"
 	store, err := NewReadingStore(poolConfig, context.Background(), log.New(os.Stderr, "", log.LstdFlags))
 	if err != nil {
-		t.Error(err)
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		store.Close()
@@ -440,6 +440,6 @@ func TestReadingStoreDatabase_BadDatabase(t *testing.T) {
 
 	pingErr := store.Ping(context.Background())
 	if !errors.Is(pingErr, app.ErrDatabaseUnavailable) {
-		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable", err)
+		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable", pingErr)
 	}
 }
