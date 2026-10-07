@@ -305,6 +305,14 @@ func TestReadingStore_TimestampOrdering(t *testing.T) {
 	}
 }
 
+func TestReadingStore_SuccessfulPing(t *testing.T) {
+	store := getPracticeTestReadingStore(t)
+	err := store.Ping(context.Background())
+	if err != nil {
+		t.Fatalf("Unexpected error [%v] pinging database.", err)
+	}
+}
+
 func TestReadingStoreDatabase_UniqueConstraint(t *testing.T) {
 	store := getPracticeTestReadingStore(t)
 
