@@ -2,27 +2,38 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"log"
+	"os"
+	"strings"
 	"time"
 
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// ErrorLogger is an injectable narrow interface used by ConfigFileManager for logging
+type ErrorLogger interface {
+	Printf(format string, args ...any)
+}
+
+// ReadingStore communicates with the PostgreSQL database
 type ReadingStore struct {
-	poolConfig     *pgxpool.Config
-	pool           *pgxpool.Pool
-	internalErrors []error
+	poolConfig *pgxpool.Config
+	pool       *pgxpool.Pool
+	logger     ErrorLogger
 }
 
 func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context) (*ReadingStore, error) {
-	internalErrors := make([]error, 0)
-	var err error = nil
+	logger := log.New(os.Stderr, "", log.LstdFlags)
 	pool, connErr := pgxpool.NewWithConfig(ctx, poolConfig)
 	if connErr != nil {
-		internalErrors = append(internalErrors, connErr)
-		err = ErrFailedConnect
+		logger.Printf("Failed to connect to database: %v", connErr)
+		return nil, ErrFailedConnect
 	}
-	return &ReadingStore{pool: pool, poolConfig: poolConfig, internalErrors: internalErrors}, err
+	return &ReadingStore{pool: pool, poolConfig: poolConfig, logger: logger}, nil
 }
 
 func (r *ReadingStore) Close() {
@@ -35,55 +46,98 @@ func (r *ReadingStore) Close() {
 	}
 }
 
-func (r *ReadingStore) Ready() bool {
-	return r.pool != nil
+func isUniqueConstraintViolation(err error) bool {
+	if strings.Contains(err.Error(), "SQLSTATE 23505") || strings.Contains(err.Error(), "unique constraint") {
+		return true
+	}
+	return false
+}
+
+func (r *ReadingStore) logAndClassifyError(err error, when string) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return app.ErrReadingNotFound
+	} else if isUniqueConstraintViolation(err) {
+		return app.ErrReadingTimestampConflict
+	} else {
+		r.logger.Printf("Error [%v] when %s.", err, when)
+		return app.ErrUnclassifiedDatabaseError
+	}
 }
 
 func (r *ReadingStore) InsertReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
-	if !r.Ready() {
-		return domain.Reading{}, ErrNotConnected
-	}
-	sql := "INSERT INTO go_readings (device_name, value) VALUES ($1, $2);"
-	result, err := r.pool.Exec(ctx, sql, submission.Device().String(), submission.Temperature().Value())
-	if err != nil {
-		r.internalErrors = append(r.internalErrors, err)
-		return domain.Reading{}, ErrDbExec
-	}
-	if !result.Insert() {
-		return domain.Reading{}, ErrDbOperation
-	}
-
-	sql = "SELECT reading_id, device_name, value, timestamp FROM go_readings WHERE device_name = $1 ORDER BY reading_id DESC LIMIT 1;"
-	query := r.pool.QueryRow(ctx, sql, submission.Device().String())
+	sql := "INSERT INTO go_readings (device_name, value) VALUES ($1, $2) RETURNING reading_id, timestamp;"
+	result := r.pool.QueryRow(ctx, sql, submission.Device().String(), submission.Temperature().Value())
 
 	var rowReadingId int64
-	var readingName string
-	var readingValue float64
 	var readingTimestamp time.Time
-	err = query.Scan(&rowReadingId, &readingName, &readingValue, &readingTimestamp)
+	err := result.Scan(&rowReadingId, &readingTimestamp)
 	if err != nil {
-		r.internalErrors = append(r.internalErrors, err)
-		return domain.Reading{}, ErrDbQuery
+		return domain.Reading{}, r.logAndClassifyError(err, "inserting reading")
 	}
-	reading, err := domain.NewReadingFromData(rowReadingId, readingName, readingValue, readingTimestamp.UTC())
+	reading, err := domain.NewReadingFromData(rowReadingId, submission.Device().String(), submission.Temperature().Value(), readingTimestamp.UTC())
 	if err != nil {
-		r.internalErrors = append(r.internalErrors, err)
+		r.logger.Printf("Error [%v] creating reading object with %v,%v,%v,%v", err, rowReadingId, submission.Device().String(), submission.Temperature().Value(), readingTimestamp.UTC())
 		return domain.Reading{}, ErrDataShape
 	}
 	return reading, nil
 }
 
 func (r *ReadingStore) FindCurrentReading(ctx context.Context, deviceName domain.DeviceName) (*domain.Reading, error) {
-	//TODO implement me
-	panic("implement me")
+	sql := "SELECT reading_id, device_name, value, timestamp FROM go_readings WHERE device_name = $1 ORDER BY reading_id DESC LIMIT 1;"
+	query := r.pool.QueryRow(ctx, sql, deviceName.String())
+
+	var rowReadingId int64
+	var readingName string
+	var readingValue float64
+	var readingTimestamp time.Time
+	err := query.Scan(&rowReadingId, &readingName, &readingValue, &readingTimestamp)
+	if err != nil {
+		return nil, r.logAndClassifyError(err, "querying for reading")
+	}
+	reading, err := domain.NewReadingFromData(rowReadingId, readingName, readingValue, readingTimestamp.UTC())
+	if err != nil {
+		r.logger.Printf("Error [%v] creating reading object with %v,%v,%v,%v", err, rowReadingId, readingName, readingValue, readingTimestamp.UTC())
+		return nil, ErrDataShape
+	}
+	return &reading, nil
 }
 
 func (r *ReadingStore) GetReadingRange(ctx context.Context, deviceName domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
-	//TODO implement me
-	panic("implement me")
+	sql := "SELECT reading_id, device_name, value, timestamp FROM go_readings WHERE device_name = $1 AND timestamp >= $2 AND timestamp <= $3 ORDER BY timestamp;"
+	rows, err := r.pool.Query(ctx, sql, deviceName.String(), timeRange.FromInclusive().Value(), timeRange.ToInclusive().Value())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return []domain.Reading{}, nil
+	} else if err != nil {
+		return nil, r.logAndClassifyError(err, "querying for readings")
+	}
+
+	readings := make([]domain.Reading, 0)
+	var id int64
+	var name string
+	var value float64
+	var timestamp time.Time
+	_, err = pgx.ForEachRow(rows, []any{&id, &name, &value, &timestamp}, func() error {
+		reading, err := domain.NewReadingFromData(id, name, value, timestamp.UTC())
+		if err != nil {
+			r.logger.Printf("Error [%v] creating reading object with %v,%v,%v,%v.", err, id, name, value, timestamp.UTC())
+			return ErrDataShape
+		} else {
+			readings = append(readings, reading)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, r.logAndClassifyError(err, "getting readings")
+	}
+
+	return readings, nil
 }
 
 func (r *ReadingStore) Ping(ctx context.Context) error {
-	//TODO implement me
-	panic("implement me")
+	err := r.pool.Ping(ctx)
+	if err != nil {
+		r.logger.Printf("Error pinging database: %v", err)
+		return app.ErrDatabaseUnavailable
+	}
+	return nil
 }
