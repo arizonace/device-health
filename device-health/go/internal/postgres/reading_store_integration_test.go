@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -116,22 +118,33 @@ func deleteAllFromGoReadings(t *testing.T, store *ReadingStore) error {
 	return nil
 }
 
-func insertTimestampedReading(
+func tryInsertTimestampedReading(
 	t *testing.T,
 	store *ReadingStore,
-	deviceName domain.DeviceName,
+	deviceNameString string,
 	timestamp time.Time,
 	temperature float64) error {
 
 	t.Helper()
-	deviceNameString := deviceName.String()
 	sql := "INSERT INTO go_readings (device_name, value, timestamp) VALUES ($1, $2, $3)"
 	_, err := store.pool.Exec(context.Background(), sql, deviceNameString, temperature, timestamp)
 	if err != nil {
-		t.Fatal(err)
 		return err
 	}
 	return nil
+}
+
+func insertTimestampedReading(
+	t *testing.T,
+	store *ReadingStore,
+	deviceNameString string,
+	timestamp time.Time,
+	temperature float64) error {
+	err := tryInsertTimestampedReading(t, store, deviceNameString, timestamp, temperature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return err
 }
 
 func insertTimestampedReadingsFromConstantTemperature(
@@ -169,8 +182,8 @@ func TestReadingStore_InsertReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reading.ID() < 1_000_000 {
-		t.Errorf("Reading ID %v is too low", reading.ID())
+	if reading.ID() != 1_000_000 {
+		t.Errorf("Unexpected first reading_id %v", reading.ID())
 	}
 	if reading.Timestamp().Value().Truncate(time.Millisecond) != reading.Timestamp().Value() {
 		t.Errorf("Reading timestamp %s not truncated to milliseconds", reading.Timestamp().String())
@@ -184,7 +197,6 @@ func TestReadingStore_InsertReading(t *testing.T) {
 	if reading.Temperature() != temperature {
 		t.Errorf("store.InsertReading() temperature = %v, want %v", reading.Temperature(), temperature)
 	}
-	t.Logf("store.InsertReading() reading = %v at time %v", reading, reading.Timestamp().Value().Format(time.RFC3339))
 }
 
 func TestReadingStore_FindCurrentReading(t *testing.T) {
@@ -196,14 +208,33 @@ func TestReadingStore_FindCurrentReading(t *testing.T) {
 	}
 
 	device, _ = domain.NewDeviceName("red-device")
-	_ = insertTimestampedReading(t, store, device, baseTime, 42.5)
+
+	_ = insertTimestampedReading(t, store, device.String(), baseTime, 42.5)
+	// insert a reading with an earlier timestamp
+	_ = insertTimestampedReading(t, store, device.String(), baseTime.Add(-1*time.Second), 42)
 
 	reading, err := store.FindCurrentReading(context.Background(), device)
 	if err != nil {
 		t.Errorf("Unexpected error [%v]", err)
-	} else if reading.Device() != device {
-		t.Errorf("FindCurrentReading() Got unexpected device %v, want %v", reading.Device(), device)
+	} else {
+		if reading.Device() != device {
+			t.Errorf("FindCurrentReading() Got unexpected device %v, want %v", reading.Device(), device)
+		}
+		if reading.Temperature().Value() != 42 {
+			t.Errorf("FindCurrentReading() Did not return last inserted, got %v, want %v", reading.Temperature(), 42)
+		}
 	}
+}
+
+func isIncreasingTimestamps(readings []domain.Reading) bool {
+	timeLast := time.Time{}
+	for _, reading := range readings {
+		if !reading.Timestamp().Value().After(timeLast) {
+			return false
+		}
+		timeLast = reading.Timestamp().Value()
+	}
+	return true
 }
 
 func TestReadingStore_GetReadingRange(t *testing.T) {
@@ -239,7 +270,29 @@ func TestReadingStore_GetReadingRange(t *testing.T) {
 			if len(readings) != c.wantCount {
 				t.Errorf("Got %v readings, expected %v", len(readings), c.wantCount)
 			}
+			if !isIncreasingTimestamps(readings) {
+				t.Errorf("Timestamps not increasing in readings")
+			}
 		})
+	}
+}
+
+func TestReadingStore_TimestampOrdering(t *testing.T) {
+	store := getPracticeTestReadingStore(t)
+	device, _ := domain.NewDeviceName("red-device")
+	// Insert readings in reverse time order.
+	insertTimestampedReadingsFromConstantTemperature(t, store, device, baseTime.Add(20*time.Minute), -time.Minute, 42.5, 10)
+	timeRange, _ := domain.NewTimeRangeFromTimes(baseTime, baseTime.Add(30*time.Minute)) // fully encompassing range
+
+	readings, err := store.GetReadingRange(context.Background(), device, timeRange)
+	if err != nil {
+		t.Fatalf("Unexpected error [%v] getting reading range.", err)
+	}
+	if len(readings) != 10 {
+		t.Errorf("Got %v readings, expected 10", len(readings))
+	}
+	if !isIncreasingTimestamps(readings) {
+		t.Errorf("Timestamps not increasing in readings")
 	}
 }
 
@@ -260,6 +313,43 @@ func TestReadingStoreDatabase_UniqueConstraint(t *testing.T) {
 				t.Errorf("Unexpected error [%v] instead of unique constraint violation.", err)
 			}
 		}
+	}
+}
+
+func TestReadingStoreDatabase_FloatConstraints(t *testing.T) {
+	store := getPracticeTestReadingStore(t)
+
+	cases := []struct {
+		name        string
+		temperature float64
+		isValid     bool
+	}{
+		{"gold", 42.4, true},
+		{"NaN", math.NaN(), false},
+		{"PosInf", math.Inf(1), false},
+		{"NegInf", math.Inf(-1), false},
+	}
+
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := tryInsertTimestampedReading(t, store, "red-device", baseTime.Add(time.Duration(i)*time.Millisecond), c.temperature)
+			if c.isValid != (err == nil) {
+				if c.isValid {
+					t.Errorf("Unexpected error [%v]", err)
+				} else {
+					t.Error("Did not get expected error")
+				}
+			} else if err != nil {
+				if pgErr, ok := err.(*pgconn.PgError); ok {
+					if pgErr.Code != "23514" {
+						t.Errorf("Unexpected error code [%v] for float constraint violation", err)
+					}
+
+				} else {
+					t.Errorf("Unexpected error type [%v] for float constraint violation", err)
+				}
+			}
+		})
 	}
 }
 
