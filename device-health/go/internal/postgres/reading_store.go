@@ -39,7 +39,6 @@ func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context, logger Err
 	if connErr != nil {
 		return nil, logAndClassifyError(logger, connErr, "connecting to postgres")
 	}
-	logger.Printf("connected to %s", poolConfig.ConnConfig.Database)
 	return &ReadingStore{pool: pool, logger: logger}, nil
 }
 

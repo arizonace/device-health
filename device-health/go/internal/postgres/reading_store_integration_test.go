@@ -109,7 +109,7 @@ func getPracticeTestReadingStore(t *testing.T) *ReadingStore {
 
 func deleteAllFromGoReadings(t *testing.T, store *ReadingStore) error {
 	t.Helper()
-	sql := "DELETE FROM go_readings"
+	sql := "TRUNCATE TABLE go_readings RESTART IDENTITY"
 	_, err := store.pool.Exec(context.Background(), sql)
 	if err != nil {
 		t.Fatal(err)
@@ -242,6 +242,10 @@ func TestReadingStore_GetReadingRange(t *testing.T) {
 	device, _ := domain.NewDeviceName("red-device")
 	insertTimestampedReadingsFromConstantTemperature(t, store, device, baseTime.Add(20*time.Minute), time.Minute, 42.5, 40)
 
+	// Insert readings for a second device with exactly the same times that should not be returned.
+	blueDevice, _ := domain.NewDeviceName("blue-device")
+	insertTimestampedReadingsFromConstantTemperature(t, store, blueDevice, baseTime.Add(20*time.Minute), time.Minute, 42.5, 40)
+
 	timeRange10Minutes, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute), baseTime.Add(40*time.Minute))
 	timeRangeInstant, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute), baseTime.Add(30*time.Minute))
 	timeRange10MinutesShifted30s, _ := domain.NewTimeRangeFromTimes(baseTime.Add(30*time.Minute).Add(30*time.Second), baseTime.Add(40*time.Minute).Add(30*time.Second))
@@ -272,6 +276,11 @@ func TestReadingStore_GetReadingRange(t *testing.T) {
 			}
 			if !isIncreasingTimestamps(readings) {
 				t.Errorf("Timestamps not increasing in readings")
+			}
+			for _, reading := range readings {
+				if reading.Device().String() != device.String() {
+					t.Errorf("Reading %v does not match device %v", reading.Device(), device.String())
+				}
 			}
 		})
 	}
@@ -324,7 +333,7 @@ func TestReadingStoreDatabase_FloatConstraints(t *testing.T) {
 		temperature float64
 		isValid     bool
 	}{
-		{"gold", 42.4, true},
+		{"good", 42.4, true},
 		{"NaN", math.NaN(), false},
 		{"PosInf", math.Inf(1), false},
 		{"NegInf", math.Inf(-1), false},
@@ -353,6 +362,45 @@ func TestReadingStoreDatabase_FloatConstraints(t *testing.T) {
 	}
 }
 
+func TestReadingStoreDatabase_NameConstraints(t *testing.T) {
+	store := getPracticeTestReadingStore(t)
+
+	cases := []struct {
+		name    string
+		device  string
+		isValid bool
+		code    string
+	}{
+		{"good", "red-device", true, ""},
+		{"has space", "has space", false, "23514"},
+		{"-startWithDash", "-startWithDash", false, "23514"},
+		{"Very Long", strings.Repeat("a", 64), true, ""},
+		{"Too Long", strings.Repeat("a", 65), false, "22001"},
+	}
+
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := tryInsertTimestampedReading(t, store, c.device, baseTime.Add(time.Duration(i)*time.Millisecond), 42.5)
+			if c.isValid != (err == nil) {
+				if c.isValid {
+					t.Errorf("Unexpected error [%v]", err)
+				} else {
+					t.Error("Did not get expected error")
+				}
+			} else if err != nil {
+				if pgErr, ok := err.(*pgconn.PgError); ok {
+					if pgErr.Code != c.code {
+						t.Errorf("Unexpected error code [%v] for name constraint violation", err)
+					}
+
+				} else {
+					t.Errorf("Unexpected error type [%v] for name constraint violation", err)
+				}
+			}
+		})
+	}
+}
+
 func TestReadingStoreDatabase_ClosedPool(t *testing.T) {
 	store := getPracticeTestReadingStore(t)
 	store.Close()
@@ -366,7 +414,12 @@ func TestReadingStoreDatabase_ClosedPool(t *testing.T) {
 	store.Close()
 	_, err = store.FindCurrentReading(context.Background(), device)
 	if !errors.Is(err, app.ErrDatabaseUnavailable) {
-		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable on second call", err)
+		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable on call to find after close", err)
+	}
+
+	err = store.Ping(context.Background())
+	if !errors.Is(err, app.ErrDatabaseUnavailable) {
+		t.Errorf("Unexpected error [%v] instead of app.ErrDatabaseUnavailable on call to Ping after close", err)
 	}
 }
 
@@ -379,7 +432,7 @@ func TestReadingStoreDatabase_BadDatabase(t *testing.T) {
 	poolConfig.ConnConfig.Database = "bad-database"
 	store, err := NewReadingStore(poolConfig, context.Background(), log.New(os.Stderr, "", log.LstdFlags))
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
 	}
 	t.Cleanup(func() {
 		store.Close()
