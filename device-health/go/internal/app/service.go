@@ -8,18 +8,35 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 )
 
+// Clock serves as the interface for the time-providing function used throughout the app.
 type Clock func() time.Time
 
+// NowUTC is the default time provider for the app.
+// Returns the current time in UTC
+func NowUTC() time.Time { return time.Now().UTC() }
+
+// Service is the main business logic implementation of the app.
 type Service struct {
-	clock            Clock
-	settingsProvider SettingsProvider
 	store            ReadingStore
+	settingsProvider SettingsProvider
+	clock            Clock
 }
 
-func NewService(clock Clock, settingsProvider SettingsProvider, readingStore ReadingStore) *Service {
-	return &Service{clock: clock, settingsProvider: settingsProvider, store: readingStore}
+// NewService creates a new service object depending on a ReadingStore, as SettingsProvider and a Clock.
+// Always returns a constructed Service.
+func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, clock Clock) *Service {
+	if clock == nil {
+		clock = NowUTC
+	}
+	return &Service{store: readingStore, settingsProvider: settingsProvider, clock: clock}
 }
 
+// RecordReading stores a reading submission in the store.
+// Returns ErrInvalidArgument if the submission is malformed
+// Returns ErrConfigurationUnavailable if the app has not loaded its configuration
+// Returns ErrDatabaseUnavailable if the app is not connected to the database
+// Returns ErrReadingTimestampConflict if the submission has the same device name and timestamp as an existing reading.
+// Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) RecordReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
 	if (submission == domain.ReadingSubmission{}) {
 		return domain.Reading{}, ErrInvalidArgument
@@ -43,6 +60,12 @@ func (s *Service) RecordReading(ctx context.Context, submission domain.ReadingSu
 	return reading, nil
 }
 
+// FindCurrentReading returns the most recently recorded reading for a device, not necessarily the one with the most recent timestamp.
+// Returns ErrInvalidArgument if the device argument is malformed
+// Returns ErrConfigurationUnavailable if the app has not loaded its configuration
+// Returns ErrDatabaseUnavailable if the app is not connected to the database
+// Returns ErrReadingNotFound if no reading was found for the device.
+// Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) FindCurrentReading(ctx context.Context, device domain.DeviceName) (*domain.Reading, error) {
 	if (device == domain.DeviceName{}) {
 		return nil, ErrInvalidArgument
@@ -65,6 +88,13 @@ func (s *Service) FindCurrentReading(ctx context.Context, device domain.DeviceNa
 	return reading, nil
 }
 
+// GetReadingRange returns a possibly empty list of all readings for a device with timestamps between the specified inclusive range.
+// Readings with timestamps at both exact endpoints are included.
+// Returns an empty list if no reading was found for the device within the time range.
+// Returns ErrInvalidArgument if the device argument is malformed. The timeRange may be zero-valued.
+// Returns ErrConfigurationUnavailable if the app has not loaded its configuration
+// Returns ErrDatabaseUnavailable if the app is not connected to the database
+// Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) GetReadingRange(ctx context.Context, device domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
 	if (device == domain.DeviceName{}) {
 		return nil, ErrInvalidArgument
@@ -88,6 +118,18 @@ func (s *Service) GetReadingRange(ctx context.Context, device domain.DeviceName,
 	return readings, nil
 }
 
+// GetDeviceHealth returns the device health evaluation for a device based on the most recently submitted reading.
+// The most recently submitted reading is not necessarily the one with the most recent timestamp as is the case with FindCurrentReading.
+// If no reading is found for the device then the health status will be UNKNOWN
+// If the most recent reading is older than the configured offline threshold then the status will be OFFLINE.
+// The status will not be OFFLINE for a reading that is exactly at the OFFLINE threshold.
+// The status will be HEALTHY if the reading temperature is inclusively within the configured temperature threshold.
+// Readings at exactly the boundaries of the temperature threshold will be considered HEALTHY.
+// Readings strictly outside the boundaries of the temperature threshold will be considered UNHEALTHY.
+// Returns ErrInvalidArgument if the device argument is malformed.
+// Returns ErrConfigurationUnavailable if the app has not loaded its configuration
+// Returns ErrDatabaseUnavailable if the app is not connected to the database
+// Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) GetDeviceHealth(ctx context.Context, device domain.DeviceName) (domain.DeviceHealth, error) {
 	if (device == domain.DeviceName{}) {
 		return domain.DeviceHealth{}, ErrInvalidArgument
