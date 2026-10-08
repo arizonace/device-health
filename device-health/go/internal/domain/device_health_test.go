@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -12,6 +13,11 @@ func TestEvaluateDeviceHealth_UnknownDevice(t *testing.T) {
 	}
 	if actual.lastReadingIfKnown != nil {
 		t.Error("Got unexpected lastReadingIfKnown for UNKNOWN status")
+	}
+
+	healthStr := actual.String()
+	if healthStr != "(UNKNOWN:<nil>)" {
+		t.Errorf("Got unexpected healthStr: %v for unknown device health.", healthStr)
 	}
 }
 
@@ -52,6 +58,19 @@ func TestEvaluateDeviceHealth_AgainstGoodThreshold(t *testing.T) {
 			}
 			if &reading != actual.lastReadingIfKnown {
 				t.Error("Got unexpected lastReadingIfKnown pointer value.")
+			}
+
+			healthStr := actual.String()
+			if strings.HasPrefix(healthStr, "(") && strings.HasSuffix(healthStr, ")") {
+				healthStr = healthStr[1 : len(healthStr)-1]
+			} else {
+				t.Errorf("Got unexpected unparenthesized health string: %v", healthStr)
+			}
+			if !strings.HasPrefix(healthStr, c.wantStatus.String()) {
+				t.Errorf("DeviceHealth String %s does not start with HealthStatus string %s", healthStr, c.wantStatus.String())
+			}
+			if !strings.HasSuffix(healthStr, actual.LastReading().String()) { // none are unknown, all have readings
+				t.Errorf("DeviceHealth String %s does not end with LastReading() %s", healthStr, actual.LastReading().String())
 			}
 		})
 	}

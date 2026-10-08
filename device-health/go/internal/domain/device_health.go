@@ -1,5 +1,9 @@
 package domain
 
+import (
+	"fmt"
+)
+
 // DeviceHealth contains the result of evaluating the latest reading for a device
 // See the comments for HealthStatus for what each of the statuses mean.
 // The reading on which the status is based is included if present.
@@ -31,3 +35,5 @@ func (h DeviceHealth) Status() HealthStatus { return h.status }
 
 // LastReading returns the reading on which Status is based, if there is one.
 func (h DeviceHealth) LastReading() *Reading { return h.lastReadingIfKnown }
+
+func (h DeviceHealth) String() string { return fmt.Sprintf("(%s:%v)", h.status, h.lastReadingIfKnown) }
