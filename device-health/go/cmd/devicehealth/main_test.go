@@ -1,7 +1,21 @@
 package devicehealth
 
-import "testing"
+import (
+	"context"
+	"testing"
+
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
+)
 
 func TestComposition(t *testing.T) {
-	composition()
+	logger := testutil.NewCaptureLogger()
+	settingsProvider := testutil.NewAppTestSettingsProvider()
+	ctx := context.Background()
+	store := testutil.NewAppTestStore()
+	service := app.NewService(store, settingsProvider, nil)
+	err := composition(ctx, logger, settingsProvider, store, service)
+	if err != nil {
+		t.Errorf("Error [%v] checking composition.", err)
+	}
 }
