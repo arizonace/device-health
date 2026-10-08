@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
 )
 
 type DiskConfFileParserWrapper struct {
@@ -32,35 +32,10 @@ func (p *DiskConfFileParserWrapper) Parse(confPath string) (domain.FunctionalSet
 	return p.impl.Parse(confPath)
 }
 
-type captureLogger struct {
-	messages []string
-}
-
-func newCaptureLogger() *captureLogger {
-	return &captureLogger{[]string{}}
-}
-
-func (l *captureLogger) Printf(format string, args ...any) {
-	l.messages = append(l.messages, fmt.Sprintf(format, args...))
-}
-
-func (l *captureLogger) findInLog(search string) bool {
-	for _, msg := range l.messages {
-		if strings.Contains(msg, search) {
-			return true
-		}
-	}
-	return false
-}
-
-func (l *captureLogger) clearLog() {
-	l.messages = []string{}
-}
-
 type confFileTestFixture struct {
 	confPath   string
 	confParser ConfPathParser
-	logger     *captureLogger
+	logger     *testutil.CaptureLogger
 	manager    *ConfFileManager
 	setupErr   error
 }
@@ -69,7 +44,7 @@ func setupConfFileTestWithParser(t *testing.T, filename string, confParser ConfP
 	s := confFileTestFixture{"", nil, nil, nil, nil}
 	s.confPath = filepath.Join(t.TempDir(), filename)
 	s.confParser = confParser
-	s.logger = newCaptureLogger()
+	s.logger = testutil.NewCaptureLogger()
 	s.manager = newConfFileManagerForPath(s.confPath, s.confParser, s.logger)
 	return &s
 }

@@ -2,7 +2,6 @@ package config
 
 import (
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,17 +9,13 @@ import (
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
-
-// ErrorLogger is an injectable narrow interface used by ConfigFileManager for logging
-type ErrorLogger interface {
-	Printf(format string, args ...any)
-}
 
 // ConfFileManager serves a FunctionalSettings object from a configuration file on disk.
 // ConfFileManager implements SettingsManager.
 // ConfFileManager will only load a configuration file that is completely valid and returns ErrNoConfig
-// until it has successfully loaded a config.
+// for Settings until it has successfully loaded a config.
 // Any changes to the file on disk resulting in an invalid file will not be loaded and will not replace
 // a valid config. Unsuccessful attempts to parse the conf file are logged to the current logger.
 // Valid changes to the on disk settings are loaded and used by the next served request.
@@ -32,14 +27,14 @@ type ConfFileManager struct {
 	settingsModTime  time.Time
 	lastCheckErr     error
 	lastErrFromCheck error
-	logger           ErrorLogger
+	logger           util.ErrorLogger
 	settingsMutex    sync.Mutex
 }
 
 // newConfFileManagerForPath creates a ConfFileManager using a configuration file at a specific path.
-func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, logger ErrorLogger) *ConfFileManager {
+func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, logger util.ErrorLogger) *ConfFileManager {
 	if logger == nil {
-		logger = log.New(os.Stderr, "", log.LstdFlags)
+		logger = util.NewNullLogger()
 	}
 	return &ConfFileManager{
 		confPath:         confPath,
@@ -54,8 +49,8 @@ func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, l
 }
 
 // NewConfFileManager creates a ConfFileManager using the default configuration file path.
-func NewConfFileManager() *ConfFileManager {
-	return newConfFileManagerForPath(defaultConfPath(), NewDiskConfFileParser(), nil)
+func NewConfFileManager(logger util.ErrorLogger) *ConfFileManager {
+	return newConfFileManagerForPath(defaultConfPath(), NewDiskConfFileParser(), logger)
 }
 
 // Settings returns the last successfully loaded settings.
