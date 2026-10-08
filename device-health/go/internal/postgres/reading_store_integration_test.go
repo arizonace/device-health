@@ -29,18 +29,7 @@ var ErrWrongTestDb = errors.New("wrong database for integration tests")
 var baseTime = time.Date(2026, time.September, 25, 12, 23, 34, 456_000_000, time.UTC)
 
 func getPracticeTestDbConfig() (*pgxpool.Config, error) {
-	connectionString, ok := os.LookupEnv(testEnvDbUrlVar)
-	if !ok || connectionString == "" {
-		return nil, ErrNoEnv
-	}
-	poolConfig, err := pgxpool.ParseConfig(connectionString)
-	if err != nil {
-		return nil, ErrInvalidEnv
-	}
-	if poolConfig.ConnConfig.Database != "practice_test" {
-		return nil, ErrWrongTestDb
-	}
-	return poolConfig, nil
+	return getDbConfig(testEnvDbUrlVar)
 }
 
 func TestMain(m *testing.M) {
@@ -95,13 +84,17 @@ func getPracticeTestReadingStore(t *testing.T) *ReadingStore {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store, err := NewReadingStore(poolConfig, context.Background(), nil)
+	store, err := NewReadingStore(context.Background(), poolConfig, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		store.Close()
 	})
+
+	if store.logger == nil {
+		t.Errorf("Store did not initialize logger")
+	}
 
 	deleteAllFromGoReadings(t, store)
 	return store
@@ -169,6 +162,60 @@ func insertTimestampedReadingsFromConstantTemperature(
 		}
 	}
 	return nil
+}
+
+func TestGetDbConfig(t *testing.T) {
+	connString, ok := os.LookupEnv(testEnvDbUrlVar)
+	if !ok {
+		t.Fatalf("missing environment variable %s", testEnvDbUrlVar)
+	}
+	if strings.TrimSpace(connString) == "" {
+		t.Fatalf("empty environment variable %s", testEnvDbUrlVar)
+	}
+
+	altConnString := "not a connection string"
+	altEnvVar := testEnvDbUrlVar + "_ALT"
+	err := os.Setenv(altEnvVar, altConnString)
+	if err != nil {
+		t.Fatalf("Error [%v] setting alternative connection string env var %v", err, altConnString)
+	}
+
+	missingEnvVar := testEnvDbUrlVar + "_MISSING"
+	// make sure it doesn't exist
+	_, ok = os.LookupEnv(missingEnvVar)
+	if ok {
+		err = os.Unsetenv(missingEnvVar)
+		if err != nil {
+			t.Fatalf("Error [%v] unsetting env var %v", err, missingEnvVar)
+		}
+		missingValue, ok := os.LookupEnv(missingEnvVar)
+		if ok {
+			t.Fatalf("alternate environment variable %s still set to %s", missingEnvVar, missingValue)
+		}
+	}
+
+	cases := []struct {
+		name    string
+		envVar  string
+		wantErr error
+	}{
+		{"Good Env Var", testEnvDbUrlVar, nil},
+		{"Missing Env Var", missingEnvVar, ErrNoEnv},
+		{"Bad Env Var", altEnvVar, ErrInvalidEnv},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			poolConfig, err := getDbConfig(c.envVar)
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] want error [%v]", err, c.wantErr)
+			}
+			if c.wantErr == nil {
+				if poolConfig.ConnString() != connString {
+					t.Errorf("Unexpected connection string")
+				}
+			}
+		})
+	}
 }
 
 func TestReadingStore_InsertReading(t *testing.T) {
@@ -438,7 +485,7 @@ func TestReadingStoreDatabase_BadDatabase(t *testing.T) {
 	}
 
 	poolConfig.ConnConfig.Database = "bad-database"
-	store, err := NewReadingStore(poolConfig, context.Background(), log.New(os.Stderr, "", log.LstdFlags))
+	store, err := NewReadingStore(context.Background(), poolConfig, log.New(os.Stderr, "", log.LstdFlags))
 	if err != nil {
 		t.Fatal(err)
 	}

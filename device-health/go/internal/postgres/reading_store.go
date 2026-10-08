@@ -3,38 +3,62 @@ package postgres
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/puddle/v2"
 )
 
-// ErrorLogger is an injectable narrow interface used for logging
-type ErrorLogger interface {
-	Printf(format string, args ...any)
-}
-
-// NullLogger implements ErrorLogger by ignoring log requests.
-type NullLogger struct {
-}
-
-func (n *NullLogger) Printf(format string, args ...any) {}
+const envDbUrlVar = "DEVICE_HEALTH_DATABASE_URL"
 
 // ReadingStore communicates with the PostgreSQL database.
 type ReadingStore struct {
 	pool   *pgxpool.Pool
-	logger ErrorLogger
+	logger util.ErrorLogger
 }
 
-// NewReadingStore creates a ReadingStore.
-func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context, logger ErrorLogger) (*ReadingStore, error) {
-	if logger == nil {
-		logger = &NullLogger{}
+// Compile time verification that postgres.ReadingStore implements app.ReadingStore
+var _ app.ReadingStore = (*ReadingStore)(nil)
+
+// getDbConfig return a pgxpool.Config from the connection string in the default environment variable.
+// Returns ErrNoEnv if the variable is not found in the environment
+// Returns ErrInvalidEnv if the variable cannot be parsed as a connection string
+func getDbConfig(envVar string) (*pgxpool.Config, error) {
+	connectionString, ok := os.LookupEnv(envVar)
+	if !ok || connectionString == "" {
+		return nil, ErrNoEnv
 	}
+	poolConfig, err := pgxpool.ParseConfig(connectionString)
+	if err != nil {
+		return nil, ErrInvalidEnv
+	}
+	return poolConfig, nil
+}
+
+func DefaultDbConfig() (*pgxpool.Config, error) {
+	return getDbConfig(envDbUrlVar)
+}
+
+// NewReadingStore creates a ReadingStore given a specific poolConfig
+func NewReadingStore(ctx context.Context, poolConfig *pgxpool.Config, logger util.ErrorLogger) (*ReadingStore, error) {
+	if logger == nil {
+		logger = &util.NullLogger{}
+	}
+
+	var err error
+	if poolConfig == nil {
+		poolConfig, err = DefaultDbConfig()
+		if err != nil {
+			return nil, logAndClassifyError(logger, err, "getting config to create ReadingStore")
+		}
+	}
+
 	pool, connErr := pgxpool.NewWithConfig(ctx, poolConfig)
 	if connErr != nil {
 		return nil, logAndClassifyError(logger, connErr, "connecting to postgres")
@@ -42,28 +66,34 @@ func NewReadingStore(poolConfig *pgxpool.Config, ctx context.Context, logger Err
 	return &ReadingStore{pool: pool, logger: logger}, nil
 }
 
-// Close closes the pool held by the ReadingStore.
+// Close closes the pool held by the ReadingStore. It can safely be called multiple times.
 func (r *ReadingStore) Close() {
 	if r.pool != nil {
 		r.pool.Close()
 	}
 }
 
-func logAndClassifyError(logger ErrorLogger, err error, when string) error {
-	if errors.Is(err, app.ErrUnclassifiedDatabaseError) {
+func logAndClassifyError(logger util.ErrorLogger, err error, when string) error {
+	debugLogString, ok := os.LookupEnv("DEBUG_LOG")
+	debugLog := ok && debugLogString == "true"
+	if debugLog {
+		logger.Printf("Error [%v] when %s.", err, when)
+	}
+
+	if errors.Is(err, app.ErrUnclassifiedDatabaseError) || errors.Is(err, app.ErrDatabaseUnavailable) {
 		return err // the error is already classified at the app layer
+	}
+
+	if errors.Is(err, puddle.ErrClosedPool) || errors.Is(err, puddle.ErrNotAvailable) {
+		return app.ErrDatabaseUnavailable
+	}
+
+	if errors.Is(err, ErrNoEnv) || errors.Is(err, ErrInvalidEnv) {
+		return app.ErrDatabaseUnavailable
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return app.ErrReadingNotFound
-	}
-
-	if errors.Is(err, puddle.ErrClosedPool) {
-		return app.ErrDatabaseUnavailable
-	}
-
-	if errors.Is(err, puddle.ErrNotAvailable) {
-		return app.ErrDatabaseUnavailable
 	}
 
 	var pgErr *pgconn.PgError
@@ -78,7 +108,9 @@ func logAndClassifyError(logger ErrorLogger, err error, when string) error {
 		return app.ErrDatabaseUnavailable
 	}
 
-	logger.Printf("Error [%v] when %s.", err, when)
+	if !debugLog {
+		logger.Printf("Error [%v] when %s.", err, when)
+	}
 	return app.ErrUnclassifiedDatabaseError
 }
 
