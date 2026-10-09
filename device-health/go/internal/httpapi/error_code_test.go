@@ -10,12 +10,12 @@ func TestErrorCode_String(t *testing.T) {
 		e    ErrorCode
 		code int
 	}{
-		{"VALIDATION_ERROR", VALIDATION_ERROR, VALIDATION_ERROR_CODE},
-		{"READING_NOT_FOUND", READING_NOT_FOUND, READING_NOT_FOUND_CODE},
-		{"READING_TIMESTAMP_CONFLICT", READING_TIMESTAMP_CONFLICT, READING_TIMESTAMP_CONFLICT_CODE},
-		{"INTERNAL_ERROR", INTERNAL_ERROR, INTERNAL_ERROR_CODE},
-		{"DATABASE_UNAVAILABLE", DATABASE_UNAVAILABLE, DATABASE_UNAVAILABLE_CODE},
-		{"CONFIGURATION_UNAVAILABLE", CONFIGURATION_UNAVAILABLE, CONFIGURATION_UNAVAILABLE_CODE},
+		{"ValidationError", ValidationError, ValidationErrorCode},
+		{"READING_NOT_FOUND", ReadingNotFound, ReadingNotFoundCode},
+		{"READING_TIMESTAMP_CONFLICT", ReadingTimestampConflict, ReadingTimestampConflictCode},
+		{"INTERNAL_ERROR", InternalError, InternalErrorCode},
+		{"DATABASE_UNAVAILABLE", DatabaseUnavailable, DatabaseUnavailableCode},
+		{"CONFIGURATION_UNAVAILABLE", ConfigurationUnavailable, ConfigurationUnavailableCode},
 		{"UNKNOWN", ErrorCode("UNKNOWN"), 500},
 	}
 	for _, c := range cases {
