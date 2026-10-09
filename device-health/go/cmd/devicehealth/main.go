@@ -11,6 +11,8 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
+const greenDeviceName = "green-device"
+
 func main() {
 	logger := util.NewStdErrLogger()
 	settingsProvider := config.NewConfFileManager(logger)
@@ -20,6 +22,16 @@ func main() {
 		logger.Fatal(err)
 		return
 	}
+
+	device, err := domain.NewDeviceName(greenDeviceName)
+	if err != nil {
+		logger.Fatal(err)
+	}
+	firstReading, err := store.FindCurrentReading(ctx, device)
+	if err != nil && !errors.Is(err, app.ErrReadingNotFound) {
+		logger.Fatal(err)
+	}
+
 	service, err := app.NewService(store, settingsProvider, nil)
 	if err != nil {
 		logger.Fatal(err)
@@ -27,6 +39,16 @@ func main() {
 	err = composition(ctx, logger, settingsProvider, store, service)
 	if err != nil {
 		logger.Printf("Error [%v] checking composition.", err)
+	}
+
+	lastReading, err := store.FindCurrentReading(ctx, device)
+	if err != nil {
+		logger.Fatal(err)
+	}
+	if firstReading != nil {
+		if *firstReading == *lastReading {
+			logger.Printf("Got the same reading before and after composition.")
+		}
 	}
 }
 
@@ -39,7 +61,7 @@ func composition(ctx context.Context, logger util.ErrorLogger, settingsProvider 
 }
 
 func checkComposition(ctx context.Context, service *app.Service, logger util.ErrorLogger) {
-	device, err := domain.NewDeviceName("green-device")
+	device, err := domain.NewDeviceName(greenDeviceName)
 	if err != nil {
 		logger.Printf("[%v]", err)
 		return
