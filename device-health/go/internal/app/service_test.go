@@ -453,6 +453,63 @@ func TestService_Ping_WithStoreErrors(t *testing.T) {
 	}
 }
 
+func TestService_ServiceHealth(t *testing.T) {
+	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
+	store := testutil.NewAppTestStore()
+	clock := testutil.NewSettableClock()
+	service, err := NewService(store, settingsProvider, clock.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(time.Minute)
+	cases := []struct {
+		name               string
+		settingsError      error
+		storeError         error
+		wantStatus         domain.ServiceStatus
+		wantDatabaseStatus domain.ServiceStatus
+	}{
+		{"Golden", nil, nil, domain.Up, domain.Up},
+		{"Database Unavailable", nil, ErrDatabaseUnavailable, domain.Down, domain.Down},
+		{"Configuration Unavailable", ErrConfigurationUnavailable, nil, domain.Down, domain.Up},
+		{"Configuration and Database Unavailable", ErrConfigurationUnavailable, ErrDatabaseUnavailable, domain.Down, domain.Down},
+		{"Back to Normal", nil, nil, domain.Up, domain.Up},
+	}
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			store.TestErr = c.storeError
+			if c.settingsError != nil {
+				settingsProvider.WithError(c.settingsError)
+			} else {
+				settingsProvider.WithNormalSettings()
+			}
+
+			health := service.GetServiceHealth(context.Background())
+			if health.Status() != c.wantStatus {
+				t.Errorf("Unexpected health status %v instead of %v", health.Status(), c.wantStatus)
+			}
+			if health.DatabaseStatus() != c.wantDatabaseStatus {
+				t.Errorf("Unexpected health database status %v instead of %v", health.DatabaseStatus(), c.wantDatabaseStatus)
+			}
+			if health.UptimeSeconds() != 60 {
+				t.Errorf("Unexpected uptime %v instead of 60", health.UptimeSeconds())
+			}
+			if health.ResponsesAnswered() != i+1 {
+				t.Errorf("Unexpected responses %v instead of %v", health.ResponsesAnswered(), i+1)
+			}
+			if c.settingsError == nil {
+				if health.StationIdentifier() != testutil.NormalSettings.StationIdentifier() {
+					t.Errorf("Unexpected station %v instead of %v", health.StationIdentifier(), testutil.NormalSettings.StationIdentifier())
+				}
+			} else {
+				if health.StationIdentifier().String() != "" {
+					t.Errorf("Unexpected station %v instead of ''", health.StationIdentifier())
+				}
+			}
+		})
+	}
+}
+
 func TestService_GetDeviceHealth_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()

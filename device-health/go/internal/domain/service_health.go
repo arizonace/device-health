@@ -18,8 +18,8 @@ func NewServiceHealth(
 	uptimeSeconds int,
 	databaseStatus ServiceStatus,
 	responsesAnswered int,
-) *ServiceHealth {
-	return &ServiceHealth{
+) ServiceHealth {
+	return ServiceHealth{
 		status:            status,
 		stationIdentifier: stationIdentifier,
 		now:               now,

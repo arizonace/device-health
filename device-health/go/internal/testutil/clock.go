@@ -19,16 +19,21 @@ type SettableClock struct {
 
 func NewSettableClock() SettableClock { return SettableClock{now: BaseTime} }
 
-func (s SettableClock) Now() time.Time {
+func (s *SettableClock) Now() time.Time {
 	return s.now
 }
 
-func (s SettableClock) SetNow(value time.Time) {
+func (s *SettableClock) SetNow(value time.Time) {
 	s.now = value
 }
 
-func (s SettableClock) WithNow(value time.Time) SettableClock {
+func (s *SettableClock) WithNow(value time.Time) *SettableClock {
 	s.now = value
+	return s
+}
+
+func (s *SettableClock) Advance(d time.Duration) *SettableClock {
+	s.now = s.now.Add(d)
 	return s
 }
 

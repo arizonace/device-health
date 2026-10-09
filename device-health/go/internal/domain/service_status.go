@@ -12,3 +12,20 @@ const (
 )
 
 func (s ServiceStatus) String() string { return string(s) }
+
+func (s ServiceStatus) IsStatusUp() bool {
+	switch s {
+	case Up:
+		return true
+	default:
+		return false
+	}
+}
+
+func BoolToServiceStatus(value bool) ServiceStatus {
+	if value {
+		return Up
+	} else {
+		return Down
+	}
+}
