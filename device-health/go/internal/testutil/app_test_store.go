@@ -102,6 +102,10 @@ func (s *AppTestStore) GetReadingRange(ctx context.Context, deviceName domain.De
 	return []domain.Reading{}, nil
 }
 
+func (s *AppTestStore) Ping(ctx context.Context) error {
+	return s.TestErr
+}
+
 func (s *AppTestStore) getNextID() int64 {
 	result := s._nextID
 	s._nextID++

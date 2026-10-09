@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/config"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
 )
@@ -294,6 +295,9 @@ func TestService_GetDeviceHealth(t *testing.T) {
 		wantErr       error
 		wantStatus    domain.HealthStatus
 	}{
+		{"No Config", nil, config.ErrNoConfig, ErrDatabaseUnavailable, 0, 0, ErrConfigurationUnavailable, domain.UNKNOWN},
+		{"Invalid Config Line", nil, config.ErrInvalidConfigLine, ErrDatabaseUnavailable, 0, 0, ErrConfigurationUnavailable, domain.UNKNOWN},
+		{"Database Unavailable from Config", nil, ErrDatabaseUnavailable, ErrDatabaseUnavailable, 0, 0, ErrConfigurationUnavailable, domain.UNKNOWN},
 		{"Configuration Unavailable", nil, ErrConfigurationUnavailable, ErrDatabaseUnavailable, 0, 0, ErrConfigurationUnavailable, domain.UNKNOWN},
 		{"Database Unavailable", &testutil.NormalSettings, nil, ErrDatabaseUnavailable, 0, 0, ErrDatabaseUnavailable, domain.UNKNOWN},
 		{"Unknown Device", &testutil.NormalSettings, nil, ErrReadingNotFound, 0, 0, nil, domain.UNKNOWN},
@@ -358,6 +362,59 @@ func TestService_GetDeviceHealth(t *testing.T) {
 			}
 			if settingsProvider.CallsToSettings != 1 {
 				t.Errorf("Expected 1 call to settings but got %v", settingsProvider.CallsToSettings)
+			}
+		})
+	}
+}
+
+func TestService_Ping_WithSettingsErrors(t *testing.T) {
+	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
+	store := testutil.NewAppTestStore()
+	service := NewService(store, settingsProvider, testutil.BaseClock)
+
+	cases := []struct {
+		name    string
+		err     error
+		wantErr error
+	}{
+		{"OK", nil, nil},
+		{"ConfigurationUnavailable", ErrConfigurationUnavailable, ErrConfigurationUnavailable},
+		{"No Config", config.ErrNoConfig, ErrConfigurationUnavailable},
+		{"Invalid Config Line", config.ErrInvalidConfigLine, ErrConfigurationUnavailable},
+		{"DatabaseUnavailable from config", ErrDatabaseUnavailable, ErrConfigurationUnavailable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			settingsProvider.WithError(c.err)
+			err := service.Ping(context.Background())
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+		})
+	}
+}
+
+func TestService_Ping_WithStoreErrors(t *testing.T) {
+	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
+	store := testutil.NewAppTestStore()
+	service := NewService(store, settingsProvider, testutil.BaseClock)
+
+	cases := []struct {
+		name    string
+		err     error
+		wantErr error
+	}{
+		{"OK", nil, nil},
+		{"DatabaseUnavailable", ErrDatabaseUnavailable, ErrDatabaseUnavailable},
+		{"UnclassifiedDatabaseError", ErrUnclassifiedDatabaseError, ErrDatabaseUnavailable},
+		{"ConfigurationUnavailable from Store", ErrConfigurationUnavailable, ErrDatabaseUnavailable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			store.TestErr = c.err
+			err := service.Ping(context.Background())
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
 			}
 		})
 	}

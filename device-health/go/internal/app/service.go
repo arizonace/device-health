@@ -149,3 +149,18 @@ func (s *Service) GetDeviceHealth(ctx context.Context, device domain.DeviceName)
 	health := domain.EvaluateDeviceHealth(healthTimestamp, reading, settings)
 	return health, nil
 }
+
+func (s *Service) Ping(ctx context.Context) error {
+	_, err := s.settingsProvider.Settings()
+	if err != nil {
+		return ErrConfigurationUnavailable
+	}
+	if s.store == nil {
+		return ErrDatabaseUnavailable
+	}
+	err = s.store.Ping(ctx)
+	if err != nil {
+		return ErrDatabaseUnavailable
+	}
+	return nil
+}
