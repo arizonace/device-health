@@ -1,8 +1,13 @@
 package testutil
 
-import "time"
+import (
+	"time"
+
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+)
 
 var BaseTime = time.Date(2026, time.September, 25, 12, 23, 34, 456_000_000, time.UTC)
+var BaseTimestamp, _ = domain.NewTimestamp(BaseTime)
 
 func BaseClock() time.Time {
 	return BaseTime
@@ -25,4 +30,9 @@ func (s SettableClock) SetNow(value time.Time) {
 func (s SettableClock) WithNow(value time.Time) SettableClock {
 	s.now = value
 	return s
+}
+
+func Advance(t domain.Timestamp, d time.Duration) domain.Timestamp {
+	result, _ := domain.NewTimestamp(t.Value().Add(d))
+	return result
 }

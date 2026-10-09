@@ -1,14 +1,12 @@
 package httpapi
 
-import "github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
-
 type ReadingRequestDTO struct {
 	Temperature *float64 `json:"temperature"`
 }
 
 type ReadingValueDTO struct {
-	Temperature float64          `json:"temperature"`
-	Timestamp   domain.Timestamp `json:"timestamp"`
+	Temperature float64 `json:"temperature"`
+	Timestamp   string  `json:"timestamp"`
 }
 
 type ReadingDTO struct {
