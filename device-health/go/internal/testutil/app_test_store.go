@@ -16,7 +16,7 @@ type AppTestStore struct {
 	_nextID                   int64
 	_nextTime                 time.Time
 	InsertInterval            time.Duration
-	deviceReadings            map[string][]domain.Reading
+	DeviceReadings            map[string][]domain.Reading
 	nameTimestampMap          map[nameTimestampKey]*domain.Reading
 	LastCtx                   context.Context
 	TestErr                   error
@@ -30,7 +30,7 @@ func NewAppTestStore() *AppTestStore {
 		_nextID:          int64(1000000),
 		_nextTime:        BaseTime,
 		InsertInterval:   time.Minute,
-		deviceReadings:   make(map[string][]domain.Reading),
+		DeviceReadings:   make(map[string][]domain.Reading),
 		nameTimestampMap: make(map[nameTimestampKey]*domain.Reading),
 		LastCtx:          nil,
 		TestErr:          nil, CallsToInsertReading: 0, callsToFindCurrentReading: 0, callsToGetReadingRange: 0}
@@ -56,11 +56,11 @@ func (s *AppTestStore) InsertReading(ctx context.Context, submission domain.Read
 		s.nameTimestampMap[key] = &reading
 	}
 
-	readings, found := s.deviceReadings[deviceNameString]
+	readings, found := s.DeviceReadings[deviceNameString]
 	if found {
-		s.deviceReadings[deviceNameString] = append(readings, reading)
+		s.DeviceReadings[deviceNameString] = append(readings, reading)
 	} else {
-		s.deviceReadings[deviceNameString] = []domain.Reading{reading}
+		s.DeviceReadings[deviceNameString] = []domain.Reading{reading}
 	}
 	return reading, nil
 }
@@ -71,7 +71,7 @@ func (s *AppTestStore) FindCurrentReading(ctx context.Context, deviceName domain
 	if s.TestErr != nil {
 		return nil, s.TestErr
 	}
-	readings, found := s.deviceReadings[deviceName.String()]
+	readings, found := s.DeviceReadings[deviceName.String()]
 	if found {
 		lenReadings := len(readings)
 		if lenReadings > 0 {
@@ -87,7 +87,7 @@ func (s *AppTestStore) GetReadingRange(ctx context.Context, deviceName domain.De
 	if s.TestErr != nil {
 		return nil, s.TestErr
 	}
-	readings, found := s.deviceReadings[deviceName.String()]
+	readings, found := s.DeviceReadings[deviceName.String()]
 	if found {
 		startIndex := firstNotBefore(timeRange.FromInclusive().Value(), readings)
 		if startIndex != -1 {
@@ -148,17 +148,17 @@ func (s *AppTestStore) appendReadings(deviceNameString string, newReadings []dom
 		}
 	}
 
-	oldReadings, found := s.deviceReadings[deviceNameString]
+	oldReadings, found := s.DeviceReadings[deviceNameString]
 	if found {
-		s.deviceReadings[deviceNameString] = append(oldReadings, newReadings...)
+		s.DeviceReadings[deviceNameString] = append(oldReadings, newReadings...)
 	} else {
-		s.deviceReadings[deviceNameString] = newReadings
+		s.DeviceReadings[deviceNameString] = newReadings
 	}
 	return nil
 }
 
 func (s *AppTestStore) Clear() {
-	s.deviceReadings = make(map[string][]domain.Reading)
+	s.DeviceReadings = make(map[string][]domain.Reading)
 	s.nameTimestampMap = make(map[nameTimestampKey]*domain.Reading)
 }
 

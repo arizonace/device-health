@@ -1,7 +1,8 @@
-package devicehealth
+package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/config"
@@ -38,10 +39,16 @@ func composition(ctx context.Context, logger util.ErrorLogger, settingsProvider 
 }
 
 func checkComposition(ctx context.Context, service *app.Service, logger util.ErrorLogger) {
-	device, err := domain.NewDeviceName("red-device")
+	device, err := domain.NewDeviceName("green-device")
 	if err != nil {
 		logger.Printf("[%v]", err)
 		return
+	}
+	_, err = service.FindCurrentReading(ctx, device)
+	if errors.Is(err, app.ErrReadingNotFound) {
+		logger.Printf("Got [%v] as expected for unrecorded device", err)
+	} else {
+		logger.Printf("Unexpected error [%v] instead of ErrReadingNotFound", err)
 	}
 	temperature, err := domain.NewTemperature(42.5)
 	if err != nil {
@@ -65,6 +72,8 @@ func checkComposition(ctx context.Context, service *app.Service, logger util.Err
 	}
 	logger.Printf("Got device health %v", health)
 
+	temperature, _ = domain.NewTemperature(105)
+	submission, _ = domain.NewReadingSubmission(device, temperature)
 	reading, err = service.RecordReading(ctx, submission)
 	if err != nil {
 		logger.Printf("[%v]", err)
@@ -85,8 +94,8 @@ func checkComposition(ctx context.Context, service *app.Service, logger util.Err
 	}
 	health, err = service.GetDeviceHealth(ctx, blueDevice)
 	if err != nil {
-		logger.Printf("[%v]", err)
+		logger.Printf("[%v] getting device health for blueDevice", err)
 	} else {
-		logger.Printf("Got device health %v", health)
+		logger.Printf("Got device health %v for unrecorded blueDevice", health)
 	}
 }
