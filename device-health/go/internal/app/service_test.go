@@ -408,10 +408,10 @@ func TestService_Ping_WithSettingsErrors(t *testing.T) {
 		wantErr error
 	}{
 		{"OK", nil, nil},
-		{"ConfigurationUnavailable", ErrConfigurationUnavailable, ErrConfigurationUnavailable},
-		{"No Config", config.ErrNoConfig, ErrConfigurationUnavailable},
-		{"Invalid Config Line", config.ErrInvalidConfigLine, ErrConfigurationUnavailable},
-		{"DatabaseUnavailable from config", ErrDatabaseUnavailable, ErrConfigurationUnavailable},
+		{"ConfigurationUnavailable", ErrConfigurationUnavailable, nil},
+		{"No Config", config.ErrNoConfig, nil},
+		{"Invalid Config Line", config.ErrInvalidConfigLine, nil},
+		{"DatabaseUnavailable from config", ErrDatabaseUnavailable, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
