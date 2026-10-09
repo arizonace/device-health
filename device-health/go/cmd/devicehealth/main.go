@@ -11,7 +11,7 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
-const greenDeviceName = "green-device"
+const greenDeviceName = "green-smoke-check-device"
 
 func main() {
 	logger := util.NewStdErrLogger()
@@ -25,11 +25,14 @@ func main() {
 
 	device, err := domain.NewDeviceName(greenDeviceName)
 	if err != nil {
-		logger.Fatal(err)
+		logger.Fatalf("Error [%v] creating device with name %s", err, greenDeviceName)
 	}
 	firstReading, err := store.FindCurrentReading(ctx, device)
 	if err != nil && !errors.Is(err, app.ErrReadingNotFound) {
-		logger.Fatal(err)
+		logger.Fatalf("Error [%v] finding reading for %s", err, device)
+	}
+	if firstReading != nil {
+		logger.Fatalf("Reading for device %s already exists. Run \"DELETE FROM go_readings WHERE device_name='%s';\" in practice database.", device, greenDeviceName)
 	}
 
 	service, err := app.NewService(store, settingsProvider, nil)
@@ -41,14 +44,9 @@ func main() {
 		logger.Printf("Error [%v] checking composition.", err)
 	}
 
-	lastReading, err := store.FindCurrentReading(ctx, device)
+	_, err = store.FindCurrentReading(ctx, device)
 	if err != nil {
-		logger.Fatal(err)
-	}
-	if firstReading != nil {
-		if *firstReading == *lastReading {
-			logger.Printf("Got the same reading before and after composition.")
-		}
+		logger.Fatalf("Error [%v] finding reading for %s", err, greenDeviceName)
 	}
 }
 
