@@ -19,7 +19,10 @@ func main() {
 		logger.Fatal(err)
 		return
 	}
-	service := app.NewService(store, settingsProvider, nil)
+	service, err := app.NewService(store, settingsProvider, nil)
+	if err != nil {
+		logger.Fatal(err)
+	}
 	err = composition(ctx, logger, settingsProvider, store, service)
 	if err != nil {
 		logger.Printf("Error [%v] checking composition.", err)

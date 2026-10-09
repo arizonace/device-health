@@ -14,7 +14,10 @@ import (
 func TestService_RecordReading(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 
 	cases := []struct {
@@ -57,13 +60,16 @@ func TestService_RecordReading(t *testing.T) {
 func TestService_RecordReading_DoesNothingForNoConfigurationOrInvalidArgument(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithError(ErrConfigurationUnavailable)
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 
 	preCallCount := store.CallsToInsertReading
 	temperature, _ := domain.NewTemperature(42.5)
 	submission, _ := domain.NewReadingSubmission(device, temperature)
-	_, err := service.RecordReading(context.Background(), submission)
+	_, err = service.RecordReading(context.Background(), submission)
 	if !errors.Is(err, ErrConfigurationUnavailable) {
 		t.Errorf("Expected ErrConfigurationUnavailable instead of [%v]", err)
 	}
@@ -87,7 +93,10 @@ func TestService_RecordReading_ReturnsConflictForSameTimestamp(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
 	store.InsertInterval = 0 // don't advance the test clock on insert.
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 
 	temperature, _ := domain.NewTemperature(42.5)
@@ -112,7 +121,10 @@ func TestService_RecordReading_ReturnsConflictForSameTimestamp(t *testing.T) {
 func TestService_RecordReading_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 	temperature, _ := domain.NewTemperature(42.5)
 	submission, _ := domain.NewReadingSubmission(device, temperature)
@@ -144,14 +156,17 @@ func TestService_FindCurrentReading(t *testing.T) {
 	testutil.SetAppErrors(ErrConfigurationUnavailable, ErrReadingNotFound, ErrReadingTimestampConflict)
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	device, _ := domain.NewDeviceName("red-device")
 	temperature, _ := domain.NewTemperature(42.5)
 	submission, _ := domain.NewReadingSubmission(device, temperature)
 
 	// Check before we add a reading
-	_, err := service.FindCurrentReading(context.Background(), device)
+	_, err = service.FindCurrentReading(context.Background(), device)
 	if !errors.Is(err, ErrReadingNotFound) {
 		t.Errorf("Unexpected error [%v] when expecting ErrReadingNotFound.", err)
 	}
@@ -174,7 +189,10 @@ func TestService_FindCurrentReading(t *testing.T) {
 func TestService_FindCurrentReading_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 
 	cases := []struct {
@@ -203,7 +221,10 @@ func TestService_FindCurrentReading_PreservesPersistenceErrorCategory(t *testing
 func TestNewService_GetReadingRange(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 
 	timeRange10Minutes, _ := domain.NewTimeRangeFromTimes(testutil.BaseTime.Add(30*time.Minute), testutil.BaseTime.Add(40*time.Minute))
@@ -250,7 +271,10 @@ func TestNewService_GetReadingRange(t *testing.T) {
 func TestService_GetReadingRange_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 	timeRange10Minutes, _ := domain.NewTimeRangeFromTimes(testutil.BaseTime.Add(30*time.Minute), testutil.BaseTime.Add(40*time.Minute))
 
@@ -281,7 +305,10 @@ func TestService_GetDeviceHealth(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
 	clock := testutil.NewSettableClock()
-	service := NewService(store, settingsProvider, clock.Now)
+	service, err := NewService(store, settingsProvider, clock.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 	narrowSettings := testutil.NormalSettingsValues.WithTemperatures(0, 0).AsSettings()
 
@@ -370,7 +397,10 @@ func TestService_GetDeviceHealth(t *testing.T) {
 func TestService_Ping_WithSettingsErrors(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	cases := []struct {
 		name    string
@@ -397,7 +427,10 @@ func TestService_Ping_WithSettingsErrors(t *testing.T) {
 func TestService_Ping_WithStoreErrors(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	cases := []struct {
 		name    string
@@ -423,7 +456,10 @@ func TestService_Ping_WithStoreErrors(t *testing.T) {
 func TestService_GetDeviceHealth_PreservesPersistenceErrorCategory(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 
 	cases := []struct {
@@ -452,7 +488,10 @@ func TestService_GetDeviceHealth_PreservesPersistenceErrorCategory(t *testing.T)
 func TestService_CallsPassthroughContextAndGetSettingsOnce(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, testutil.BaseClock)
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 	ctx := context.Background()
 
@@ -498,15 +537,51 @@ func TestService_CallsPassthroughContextAndGetSettingsOnce(t *testing.T) {
 	}
 }
 
+func TestService_NewServiceNilArguments(t *testing.T) {
+	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
+	store := testutil.NewAppTestStore()
+	clock := testutil.BaseClock
+
+	cases := []struct {
+		name             string
+		settingsProvider SettingsProvider
+		store            ReadingStore
+		clock            Clock
+		wantErr          error
+	}{
+		{"OK", settingsProvider, store, clock, nil},
+		{"nil Clock", settingsProvider, store, nil, nil},
+		{"nil Store", settingsProvider, nil, clock, ErrInvalidArgument},
+		{"nil Settings Provider", nil, store, clock, ErrInvalidArgument},
+		{"nil Store and Clock", settingsProvider, nil, nil, ErrInvalidArgument},
+		{"nil Settings Provider and Clock", nil, store, nil, ErrInvalidArgument},
+		{"nil Settings Provider and Store", nil, nil, clock, ErrInvalidArgument},
+		{"nil Trifecta", nil, nil, nil, ErrInvalidArgument},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := NewService(c.store, c.settingsProvider, c.clock)
+			if !errors.Is(err, c.wantErr) {
+				t.Errorf("Unexpected error [%v] when expecting [%v]", err, c.wantErr)
+			}
+		})
+	}
+}
+
 func TestService_ReturnsDatabaseUnavailable(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
-	service := NewService(nil, settingsProvider, testutil.BaseClock)
+	store := testutil.NewAppTestStore()
+	service, err := NewService(store, settingsProvider, testutil.BaseClock)
+	if err != nil {
+		t.Fatal(err)
+	}
 	device, _ := domain.NewDeviceName("red-device")
 	ctx := context.Background()
+	store.TestErr = ErrDatabaseUnavailable
 
 	temperature, _ := domain.NewTemperature(42.5)
 	submission, _ := domain.NewReadingSubmission(device, temperature)
-	_, err := service.RecordReading(ctx, submission)
+	_, err = service.RecordReading(ctx, submission)
 	if !errors.Is(err, ErrDatabaseUnavailable) {
 		t.Errorf("Expected ErrDatabaseUnavailable when calling RecordReading, not [%v]", err)
 	}
@@ -531,7 +606,10 @@ func TestService_ReturnsDatabaseUnavailable(t *testing.T) {
 func TestService_DefaultClock(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
-	service := NewService(store, settingsProvider, nil)
+	service, err := NewService(store, settingsProvider, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if service.clock == nil {
 		t.Error("Expected clock to be initialized")
 	}

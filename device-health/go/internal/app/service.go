@@ -15,12 +15,15 @@ type Service struct {
 }
 
 // NewService creates a new service object depending on a ReadingStore, as SettingsProvider and a Clock.
-// Always returns a constructed Service.
-func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, clock Clock) *Service {
+// Returns ErrInvalidArgument if the readingStore or settingsProvider are nil
+func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, clock Clock) (*Service, error) {
+	if readingStore == nil || settingsProvider == nil {
+		return nil, ErrInvalidArgument
+	}
 	if clock == nil {
 		clock = NowUTC
 	}
-	return &Service{store: readingStore, settingsProvider: settingsProvider, clock: clock}
+	return &Service{store: readingStore, settingsProvider: settingsProvider, clock: clock}, nil
 }
 
 // RecordReading stores a reading submission in the store.

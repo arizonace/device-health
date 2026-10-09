@@ -13,8 +13,11 @@ func TestComposition(t *testing.T) {
 	settingsProvider := testutil.NewAppTestSettingsProvider()
 	ctx := context.Background()
 	store := testutil.NewAppTestStore()
-	service := app.NewService(store, settingsProvider, nil)
-	err := composition(ctx, logger, settingsProvider, store, service)
+	service, err := app.NewService(store, settingsProvider, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = composition(ctx, logger, settingsProvider, store, service)
 	if err != nil {
 		t.Errorf("Error [%v] checking composition.", err)
 	}
