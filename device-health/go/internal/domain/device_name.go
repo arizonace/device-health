@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"regexp"
 )
 
@@ -28,3 +29,15 @@ func NewDeviceName(s string) (DeviceName, error) {
 
 // String returns the device name as a string.
 func (d DeviceName) String() string { return d.value }
+
+// StationName is an alias for DeviceName as they use the same validation rules.
+type StationName = DeviceName
+
+// NewStationName constructs a validated DeviceName aliased as a StationName
+func NewStationName(s string) (StationName, error) {
+	name, err := NewDeviceName(s)
+	if errors.Is(err, ErrInvalidDeviceName) {
+		err = ErrInvalidStationIdentifier
+	}
+	return name, err
+}

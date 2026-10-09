@@ -20,10 +20,6 @@ func (dto ReadingRequestDTO) equals(other ReadingRequestDTO) bool {
 	return *dto.Temperature == *other.Temperature
 }
 
-func (dto ReadingValueDTO) equals(other ReadingValueDTO) bool {
-	return dto.Temperature == other.Temperature && dto.Timestamp == other.Timestamp
-}
-
 func (dto ReadingRangeDTO) equals(other ReadingRangeDTO) bool {
 	if dto.Device != other.Device {
 		return false
@@ -32,7 +28,7 @@ func (dto ReadingRangeDTO) equals(other ReadingRangeDTO) bool {
 		return false
 	}
 	for i, d := range dto.Readings {
-		if !d.equals(other.Readings[i]) {
+		if d != other.Readings[i] {
 			return false
 		}
 	}
@@ -52,11 +48,7 @@ func (dto DeviceHealthDTO) equals(other DeviceHealthDTO) bool {
 	if dto.LastReadingIfKnown == nil || other.LastReadingIfKnown == nil {
 		return false
 	}
-	return dto.LastReadingIfKnown.equals(*other.LastReadingIfKnown)
-}
-
-func (dto ErrorDTO) equals(other ErrorDTO) bool {
-	return dto.Code == dto.Code && dto.Message == dto.Message
+	return *dto.LastReadingIfKnown == *other.LastReadingIfKnown
 }
 
 func TestReadingRequestDTO(t *testing.T) {
@@ -110,7 +102,8 @@ func TestReadingValueDTO(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
 	}
-	if !decoded.equals(dto) {
+
+	if decoded != dto {
 		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
 }
@@ -122,10 +115,15 @@ func TestReadingDTO(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := ReadingDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
+	}
+
+	if decoded != dto {
+		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
 }
 
@@ -140,11 +138,13 @@ func TestReadingRangeDTO(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := ReadingRangeDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
 	}
+
 	if !decoded.equals(dto) {
 		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
@@ -157,11 +157,13 @@ func TestReadingRangeDTO_Empty(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := ReadingRangeDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
 	}
+
 	if !decoded.equals(dto) {
 		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
@@ -174,11 +176,13 @@ func TestDeviceHealthDTO_Known(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := DeviceHealthDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
 	}
+
 	if !decoded.equals(dto) {
 		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
@@ -191,12 +195,40 @@ func TestDeviceHealthDTO_Unknown(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := DeviceHealthDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
 	}
+
 	if !decoded.equals(dto) {
+		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
+	}
+}
+
+func TestServiceHealthDTO(t *testing.T) {
+	dto := ServiceHealthDTO{
+		ServiceStatus:     domain.Up.String(),
+		StationIdentifier: "base-station",
+		Now:               testutil.BaseTimestamp.String(),
+		UptimeSeconds:     1,
+		DatabaseStatus:    domain.Down.String(),
+		ResponsesAnswered: 2,
+	}
+	body, err := json.Marshal(dto)
+	if err != nil {
+		t.Fatalf("Error [%v] marshaling", err)
+	}
+	t.Log(string(body))
+
+	decoded := ServiceHealthDTO{}
+	err = json.Unmarshal(body, &decoded)
+	if err != nil {
+		t.Fatalf("Error [%v] unmarshaling", err)
+	}
+
+	if decoded != dto {
 		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
 }
@@ -208,10 +240,15 @@ func TestErrorDTO(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := ErrorDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
+	}
+
+	if decoded != dto {
+		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
 }
 
@@ -222,9 +259,14 @@ func TestErrorDTO_EmptyMessage(t *testing.T) {
 		t.Fatalf("Error [%v] marshaling", err)
 	}
 	t.Log(string(body))
+
 	decoded := ErrorDTO{}
 	err = json.Unmarshal(body, &decoded)
 	if err != nil {
 		t.Fatalf("Error [%v] unmarshaling", err)
+	}
+
+	if decoded != dto {
+		t.Errorf("Unequal unmarshaled %v from marshaled %v", decoded, dto)
 	}
 }

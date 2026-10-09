@@ -27,6 +27,13 @@ func TestNewDeviceName_ValidNames_Succeed(t *testing.T) {
 			if c != n.String() {
 				t.Fatalf("NewDeviceName name changed from %q to %q.", c, n.String())
 			}
+			n, err = NewStationName(c)
+			if err != nil {
+				t.Fatalf("NewStationName returned unexpected error %v for %q.", err, c)
+			}
+			if c != n.String() {
+				t.Fatalf("NewStationName name changed from %q to %q.", c, n.String())
+			}
 		})
 	}
 }
@@ -78,6 +85,10 @@ func TestNewDeviceName_InvalidName_ReturnsError(t *testing.T) {
 			_, err := NewDeviceName(c.input)
 			if !errors.Is(err, ErrInvalidDeviceName) {
 				t.Fatalf("NewDeviceName(%q) did not return ErrInvalidDeviceName, got %v.", c.input, err)
+			}
+			_, err = NewStationName(c.input)
+			if !errors.Is(err, ErrInvalidStationIdentifier) {
+				t.Fatalf("NewStationName(%q) did not return ErrInvalidStationIdentifier, got %v.", c.input, err)
 			}
 		})
 	}

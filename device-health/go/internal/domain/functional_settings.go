@@ -4,9 +4,6 @@ import (
 	"time"
 )
 
-// StationName is an alias for DeviceName as they use the same validation rules.
-type StationName = DeviceName
-
 // FunctionalSettings are the settings that the service operates by, including the HealthThresholdSettings.
 // FunctionalSettings implicitly implements HealthThresholds.
 type FunctionalSettings struct {
@@ -40,7 +37,7 @@ func NewFunctionalSettingsFromData(minimum, maximum float64, offlineThresholdSec
 	if postingPeriodSeconds <= 0 {
 		return FunctionalSettings{}, ErrNonPositivePeriod
 	}
-	stationID, err := NewDeviceName(stationIdentifier)
+	stationID, err := NewStationName(stationIdentifier)
 	if err != nil {
 		return FunctionalSettings{}, ErrInvalidStationIdentifier
 	}

@@ -25,6 +25,15 @@ type DeviceHealthDTO struct {
 	LastReadingIfKnown *ReadingValueDTO `json:"lastReadingIfKnown,omitempty"`
 }
 
+type ServiceHealthDTO struct {
+	ServiceStatus     string `json:"status"`
+	StationIdentifier string `json:"station_identifier"`
+	Now               string `json:"now"`
+	UptimeSeconds     int    `json:"uptime_seconds"`
+	DatabaseStatus    string `json:"database"`
+	ResponsesAnswered int    `json:"responses_answered"`
+}
+
 type ErrorDTO struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
