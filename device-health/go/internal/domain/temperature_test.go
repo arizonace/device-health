@@ -52,6 +52,43 @@ func TestNewTemperature(t *testing.T) {
 	}
 }
 
+func TestNewTemperatureFromString(t *testing.T) {
+	cases := []struct {
+		name    string
+		input   string
+		value   float64
+		wantErr error
+	}{
+		{"NaN", "NaN", 0, ErrNonFiniteTemperature},
+		{"Negative Infinity", "-Inf", 0, ErrNonFiniteTemperature},
+		{"Positive Infinity", "+Inf", 0, ErrNonFiniteTemperature},
+		{"Infinity", "Inf", 0, ErrNonFiniteTemperature},
+		{"Zero", "0", 0, nil},
+		{"One", "1", 1, nil},
+		{"NegativeOne", "-1", -1, nil},
+		{"Fraction", "1.1", 1.1, nil},
+		{"NegativeFraction", "-1.1", -1.1, nil},
+		{"MaxFloat64", "1.7976931348623157e+308", math.MaxFloat64, nil},
+		{"NegativeMaxFloat64", "-1.7976931348623157e+308", -math.MaxFloat64, nil},
+		{"Empty String", "", 0, ErrUnparseableTemperature},
+		{"Whitespace", " ", 0, ErrUnparseableTemperature},
+		{"Space After Minus", "- 1", 0, ErrUnparseableTemperature},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			temperature, err := NewTemperatureFromString(c.input)
+			if !errors.Is(err, c.wantErr) {
+				t.Fatalf("NewTemperatureFromString(%s) got unexpected error [%v] when expecting [%v].", c.input, err, c.wantErr)
+			}
+			if c.wantErr == nil {
+				if c.value != temperature.Value() {
+					t.Errorf("Unexpected value %v when expecting %v", temperature.Value(), c.value)
+				}
+			}
+		})
+	}
+}
+
 func TestTemperature_ValueEquality(t *testing.T) {
 	degrees := 42.5
 	a, _ := NewTemperature(degrees)
