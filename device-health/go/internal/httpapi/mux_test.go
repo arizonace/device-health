@@ -5,8 +5,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
 )
 
 type HandlerCallCounter struct {
@@ -42,7 +40,7 @@ func (c *HandlerCallCounter) CallCount() int {
 }
 
 func TestNewMux(t *testing.T) {
-	testWriter := NewTestHttpWriter(testutil.NewCaptureLogger())
+	testWriter := httptest.NewRecorder()
 	handler := HandlerCallCounter{0, 0, 0, 0, 0}
 	mux := NewMux(&handler)
 
