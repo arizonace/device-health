@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
@@ -21,15 +22,38 @@ func NewServiceHandler(service app.DeviceHealthService, logger util.ErrorLogger)
 	return &ServiceHandler{service: service, logger: logger}
 }
 
-func (s *ServiceHandler) categorizeErrorCode(err error) ErrorCode {
+func (s *ServiceHandler) logAndCategorizeErrorCode(err error) ErrorCode {
+	ec := s._categorizeErrorCode(err)
+	s.logger.Printf("Error [%v] categorized as ErrorCode %v", strings.Replace(err.Error(), "\n", " + ", -1), ec)
+	return ec
+}
+
+func (s *ServiceHandler) _categorizeErrorCode(err error) ErrorCode {
+	if errors.Is(ErrPathMissingDeviceName, err) || errors.Is(ErrRequestMissingTemperature, err) || errors.Is(err, ErrInvalidJsonBody) {
+		return ValidationError
+	}
+
+	if errors.Is(err, domain.ErrEmptyArgument) || errors.Is(err, domain.ErrInvalidDeviceName) {
+		return ValidationError
+	}
+	if errors.Is(err, domain.ErrInvertedTimeRange) || errors.Is(err, domain.ErrTimestampNotUTC) {
+		return ValidationError
+	}
+	if errors.Is(err, domain.ErrUnparseableTemperature) || errors.Is(err, domain.ErrNonFiniteTemperature) {
+		return ValidationError
+	}
+	if errors.Is(err, domain.ErrInvalidStationIdentifier) || errors.Is(err, domain.ErrNonPositivePeriod) {
+		return ValidationError
+	}
+
+	if errors.Is(err, app.ErrInvalidArgument) {
+		return ValidationError
+	}
 	if errors.Is(err, app.ErrConfigurationUnavailable) {
 		return ConfigurationUnavailable
 	}
 	if errors.Is(err, app.ErrDatabaseUnavailable) {
 		return DatabaseUnavailable
-	}
-	if errors.Is(err, app.ErrInvalidArgument) {
-		return ValidationError
 	}
 	if errors.Is(err, app.ErrReadingNotFound) {
 		return ReadingNotFound
@@ -42,18 +66,6 @@ func (s *ServiceHandler) categorizeErrorCode(err error) ErrorCode {
 	}
 	if errors.Is(err, app.ErrServiceInternalError) {
 		return InternalError
-	}
-	if errors.Is(err, domain.ErrEmptyArgument) || errors.Is(err, domain.ErrInvalidDeviceName) {
-		return ValidationError
-	}
-	if errors.Is(err, domain.ErrInvertedTimeRange) || errors.Is(err, domain.ErrTimestampNotUTC) {
-		return ValidationError
-	}
-	if errors.Is(err, domain.ErrUnparseableTemperature) || errors.Is(err, domain.ErrNonFiniteTemperature) {
-		return ValidationError
-	}
-	if errors.Is(err, domain.ErrInvalidStationIdentifier) || errors.Is(err, domain.ErrNonPositivePeriod) {
-		return ValidationError
 	}
 	return InternalError
 }
@@ -80,44 +92,48 @@ func (s *ServiceHandler) respondWithJsonBytes(w http.ResponseWriter, jsonRespons
 func (s *ServiceHandler) recordReading(w http.ResponseWriter, r *http.Request) {
 	dto, err, message := s._recordReading(r)
 	if err != nil {
-		s.respondWithError(w, s.categorizeErrorCode(err), message)
+		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
 	} else {
 		body, err := json.Marshal(dto)
 		if err != nil {
-			s.respondWithError(w, InternalError, "Error packaging response")
+			s.respondWithError(w, InternalError, "packaging response")
 		}
 		s.respondWithJsonBytes(w, body)
 	}
 }
 
 func (s *ServiceHandler) _recordReading(r *http.Request) (ReadingDTO, error, string) {
-	var err error
-
 	deviceString := r.PathValue("deviceName")
-	s.logger.Printf("deviceString: %v, pattern: %v", deviceString, r.Pattern)
-	s.logger.Printf("request: %v", *r)
+	if deviceString == "" {
+		return ReadingDTO{}, ErrPathMissingDeviceName, "getting device name for recordReading"
+	}
 	device, err := domain.NewDeviceName(deviceString)
 	if err != nil {
-		return ReadingDTO{}, err, fmt.Sprintf("Unable to parse device name '%s'", r.PathValue("deviceName"))
+		return ReadingDTO{}, err, "storing device name for recordReading"
 	}
 
 	dto := ReadingRequestDTO{}
-	err = json.NewDecoder(r.Body).Decode(&dto)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	err = decoder.Decode(&dto)
+	if err != nil {
+		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "decoding JSON body for recordReading"
+	}
 	if dto.Temperature == nil {
-		return ReadingDTO{}, err, fmt.Sprintf("Invalid request, missing temperature. dto: %+v", dto)
+		return ReadingDTO{}, ErrRequestMissingTemperature, fmt.Sprintf("decoding JSON body [%+v] for recordReading", dto)
 	}
 	temperature, err := domain.NewTemperature(*dto.Temperature)
 	if err != nil {
-		return ReadingDTO{}, err, fmt.Sprintf("Unable to parse temperature %v, error [%v]", *dto.Temperature, err)
+		return ReadingDTO{}, err, fmt.Sprintf("storing temperature from [%+v]", dto)
 	}
 
 	submission, err := domain.NewReadingSubmission(device, temperature)
 	if err != nil {
-		return ReadingDTO{}, err, "Unable to create submission"
+		return ReadingDTO{}, err, "creating submission for recordReading"
 	}
 	reading, err := s.service.RecordReading(r.Context(), submission)
 	if err != nil {
-		return ReadingDTO{}, err, "Unable to record reading"
+		return ReadingDTO{}, err, "recording reading"
 	}
 	rDto := ReadingDTO{Device: device.String(), Reading: ReadingValueDTO{Temperature: reading.Temperature().Value(), Timestamp: reading.Timestamp().String()}}
 	return rDto, nil, ""
@@ -126,7 +142,7 @@ func (s *ServiceHandler) _recordReading(r *http.Request) (ReadingDTO, error, str
 func (s *ServiceHandler) findCurrentReading(w http.ResponseWriter, r *http.Request) {
 	dto, err, message := s._findCurrentReading(r)
 	if err != nil {
-		s.respondWithError(w, s.categorizeErrorCode(err), message)
+		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
 	} else {
 		body, err := json.Marshal(dto)
 		if err != nil {
@@ -152,7 +168,7 @@ func (s *ServiceHandler) _findCurrentReading(r *http.Request) (ReadingDTO, error
 func (s *ServiceHandler) getReadingRange(w http.ResponseWriter, r *http.Request) {
 	dto, err, message := s._getReadingRange(r)
 	if err != nil {
-		s.respondWithError(w, s.categorizeErrorCode(err), message)
+		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
 	} else {
 		body, err := json.Marshal(dto)
 		if err != nil {
@@ -193,7 +209,7 @@ func (s *ServiceHandler) _getReadingRange(r *http.Request) (ReadingRangeDTO, err
 func (s *ServiceHandler) getDeviceHealth(w http.ResponseWriter, r *http.Request) {
 	dto, err, message := s._getDeviceHealth(r)
 	if err != nil {
-		s.respondWithError(w, s.categorizeErrorCode(err), message)
+		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
 	} else {
 		body, err := json.Marshal(dto)
 		if err != nil {
