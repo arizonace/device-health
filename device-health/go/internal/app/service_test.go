@@ -9,6 +9,7 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/config"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
 func TestService_RecordReading(t *testing.T) {
@@ -89,7 +90,7 @@ func TestService_RecordReading_DoesNothingForNoConfigurationOrInvalidArgument(t 
 }
 
 func TestService_RecordReading_ReturnsConflictForSameTimestamp(t *testing.T) {
-	testutil.SetAppErrors(ErrConfigurationUnavailable, ErrReadingNotFound, ErrReadingTimestampConflict)
+	testutil.SetAppErrors(ErrConfigurationUnavailable, ErrReadingNotFound, ErrReadingTimestampConflict, ErrDatabaseUnavailable, ErrUnclassifiedDatabaseError, ErrServiceInternalError)
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
 	store.InsertInterval = 0 // don't advance the test clock on insert.
@@ -153,7 +154,7 @@ func TestService_RecordReading_PreservesPersistenceErrorCategory(t *testing.T) {
 }
 
 func TestService_FindCurrentReading(t *testing.T) {
-	testutil.SetAppErrors(ErrConfigurationUnavailable, ErrReadingNotFound, ErrReadingTimestampConflict)
+	testutil.SetAppErrors(ErrConfigurationUnavailable, ErrReadingNotFound, ErrReadingTimestampConflict, ErrDatabaseUnavailable, ErrUnclassifiedDatabaseError, ErrServiceInternalError)
 	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
 	store := testutil.NewAppTestStore()
 	service, err := NewService(store, settingsProvider, testutil.BaseClock)
@@ -679,7 +680,7 @@ func TestService_NewServiceNilArguments(t *testing.T) {
 		name             string
 		settingsProvider SettingsProvider
 		store            ReadingStore
-		clock            Clock
+		clock            util.Clock
 		wantErr          error
 	}{
 		{"OK", settingsProvider, store, clock, nil},

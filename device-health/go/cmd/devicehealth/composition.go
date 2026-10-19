@@ -51,9 +51,9 @@ func composition_real() {
 }
 
 func composition(ctx context.Context, logger util.ErrorLogger, settingsProvider app.SettingsProvider, store app.ReadingStore, service *app.Service) error {
-	t1, _ := domain.NewTimestamp(app.NowUTC())
+	t1, _ := domain.NewTimestamp(util.NowUTC())
 	checkComposition(ctx, service, logger)
-	t2, _ := domain.NewTimestamp(app.NowUTC())
+	t2, _ := domain.NewTimestamp(util.NowUTC())
 	logger.Printf("Composition started at %s and ended at %s and took %v", t1, t2, t2.Value().Sub(t1.Value()))
 	return nil
 }

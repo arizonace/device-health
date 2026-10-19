@@ -155,7 +155,7 @@ func prepDeviceNameRequest(t *testing.T, directCall bool, rc requestCase, servic
 	if rc.serviceErr != nil {
 		service.ServiceErr = rc.serviceErr
 	}
-	testutil.SetAppErrors(app.ErrConfigurationUnavailable, app.ErrReadingNotFound, app.ErrReadingTimestampConflict)
+	testutil.SetAppErrors(app.ErrConfigurationUnavailable, app.ErrReadingNotFound, app.ErrReadingTimestampConflict, app.ErrDatabaseUnavailable, app.ErrUnclassifiedDatabaseError, app.ErrServiceInternalError)
 	testutil.SimpleReadingRangeTester.PrepStore(service.Store)
 	return req
 }

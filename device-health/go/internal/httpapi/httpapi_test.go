@@ -484,7 +484,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 
 func (m MuxServeHttpCase) PrepRequest(t *testing.T, service *testutil.AppTestService) *http.Request {
 	t.Helper()
-	testutil.SetAppErrors(app.ErrConfigurationUnavailable, app.ErrReadingNotFound, app.ErrReadingTimestampConflict)
+	testutil.SetAppErrors(app.ErrConfigurationUnavailable, app.ErrReadingNotFound, app.ErrReadingTimestampConflict, app.ErrDatabaseUnavailable, app.ErrUnclassifiedDatabaseError, app.ErrServiceInternalError)
 	path := strings.Replace(m.pattern, "{deviceName}", m.deviceString, -1) + m.queryString
 	req, err := http.NewRequest(m.method, path, strings.NewReader(m.body))
 	if err != nil {

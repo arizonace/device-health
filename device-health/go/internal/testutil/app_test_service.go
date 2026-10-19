@@ -5,14 +5,14 @@ import (
 	"errors"
 	"time"
 
-	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
 type AppTestService struct {
 	Store                   *AppTestStore
 	Config                  *AppTestSettingsProvider
-	ServiceClock            app.Clock
+	ServiceClock            util.Clock
 	StartTimeUTC            time.Time
 	ServiceErr              error
 	RecordReadingCalls      int
@@ -26,7 +26,7 @@ type AppTestService struct {
 	LastTimeRangeArg        *domain.TimeRange
 }
 
-func NewAppTestServiceWithArgs(store *AppTestStore, config *AppTestSettingsProvider, clock app.Clock) *AppTestService {
+func NewAppTestServiceWithArgs(store *AppTestStore, config *AppTestSettingsProvider, clock util.Clock) *AppTestService {
 	if store == nil {
 		store = NewAppTestStore()
 	}
@@ -124,19 +124,19 @@ func (s *AppTestService) GetDeviceHealth(ctx context.Context, device domain.Devi
 
 	settings, err := s.Config.Settings()
 	if err != nil {
-		return domain.DeviceHealth{}, app.ErrConfigurationUnavailable
+		return domain.DeviceHealth{}, ErrConfigurationUnavailable
 	}
 
 	reading, err := s.Store.FindCurrentReading(ctx, device)
-	if errors.Is(err, app.ErrDatabaseUnavailable) {
+	if errors.Is(err, ErrDatabaseUnavailable) {
 		return domain.DeviceHealth{}, err
 	} else if err != nil && !errors.Is(err, ErrReadingNotFound) {
-		return domain.DeviceHealth{}, app.ErrUnclassifiedDatabaseError
+		return domain.DeviceHealth{}, ErrUnclassifiedDatabaseError
 	}
 
 	healthTimestamp, err := domain.NewTimestamp(s.ServiceClock())
 	if err != nil {
-		return domain.DeviceHealth{}, app.ErrServiceInternalError
+		return domain.DeviceHealth{}, ErrServiceInternalError
 	}
 	health := domain.EvaluateDeviceHealth(healthTimestamp, reading, settings)
 	return health, nil

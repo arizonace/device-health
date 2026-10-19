@@ -6,25 +6,26 @@ import (
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/domain"
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
 // Service is the main business logic implementation of the app.
 type Service struct {
 	store             ReadingStore
 	settingsProvider  SettingsProvider
-	clock             Clock
+	clock             util.Clock
 	startTimeUTC      time.Time
 	responsesAnswered int
 }
 
 // NewService creates a new service object depending on a ReadingStore, as SettingsProvider and a Clock.
 // Returns ErrInvalidArgument if the readingStore or settingsProvider are nil
-func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, clock Clock) (*Service, error) {
+func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, clock util.Clock) (*Service, error) {
 	if readingStore == nil || settingsProvider == nil {
 		return nil, ErrInvalidArgument
 	}
 	if clock == nil {
-		clock = NowUTC
+		clock = util.NowUTC
 	}
 	return &Service{store: readingStore, settingsProvider: settingsProvider, clock: clock, startTimeUTC: clock(), responsesAnswered: 0}, nil
 }
