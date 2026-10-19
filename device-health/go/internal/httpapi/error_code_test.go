@@ -16,7 +16,7 @@ func TestErrorCode_String(t *testing.T) {
 		{"INTERNAL_ERROR", InternalError, InternalErrorCode},
 		{"DATABASE_UNAVAILABLE", DatabaseUnavailable, DatabaseUnavailableCode},
 		{"CONFIGURATION_UNAVAILABLE", ConfigurationUnavailable, ConfigurationUnavailableCode},
-		{"UNKNOWN", ErrorCode("UNKNOWN"), 500},
+		{"UNKNOWN", ErrorCode("UNKNOWN"), 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

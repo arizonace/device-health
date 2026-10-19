@@ -3,9 +3,9 @@ package httpapi
 import "net/http"
 
 type DeviceHealthHttpHandler interface {
-	recordReading(http.ResponseWriter, *http.Request)
-	findCurrentReading(http.ResponseWriter, *http.Request)
-	getReadingRange(http.ResponseWriter, *http.Request)
-	getDeviceHealth(http.ResponseWriter, *http.Request)
-	getServiceHealth(http.ResponseWriter, *http.Request)
+	RecordReading(http.ResponseWriter, *http.Request)
+	FindCurrentReading(http.ResponseWriter, *http.Request)
+	GetReadingRange(http.ResponseWriter, *http.Request)
+	GetDeviceHealth(http.ResponseWriter, *http.Request)
+	GetServiceHealth(http.ResponseWriter, *http.Request)
 }

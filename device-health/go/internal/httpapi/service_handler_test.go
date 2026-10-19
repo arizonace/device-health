@@ -8,27 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
 )
-
-func logRecording(t *testing.T, w *httptest.ResponseRecorder, logger *testutil.CaptureLogger, body string) {
-	t.Helper()
-	t.Logf("Code: %v", w.Code)
-	t.Logf("Header: %v", w.Header())
-	t.Logf("Body: %v", body)
-	t.Logf("Messages: %v", strings.Join(logger.Messages(), "; "))
-
-	eDto := ErrorDTO{}
-	err := json.NewDecoder(strings.NewReader(body)).Decode(&eDto)
-	if err == nil && (eDto != ErrorDTO{}) {
-		t.Logf("Response: %+v", eDto)
-	}
-	rDto := ReadingDTO{}
-	err = json.NewDecoder(strings.NewReader(body)).Decode(&rDto)
-	if err == nil && (rDto != ReadingDTO{}) {
-		t.Logf("Response: %+v", rDto)
-	}
-}
 
 func compareRecordReadingResults(t *testing.T, c *recordReadingCase, w *httptest.ResponseRecorder) string {
 	t.Helper()
@@ -104,10 +86,10 @@ func TestRecordReadingDirect(t *testing.T) {
 			service := testutil.NewAppTestService()
 			handler := NewServiceHandler(service, logger)
 			w := httptest.NewRecorder()
-			handler.recordReading(w, req) // direct call to the handler.
+			handler.RecordReading(w, req) // direct call to the handler.
 
 			body := compareRecordReadingResults(t, &c, w)
-			logRecording(t, w, logger, body)
+			logRecordingWithBody(t, w, logger, body)
 		})
 	}
 }
@@ -124,7 +106,119 @@ func TestRecordReadingMux(t *testing.T) {
 			mux.ServeHTTP(w, req)
 
 			body := compareRecordReadingResults(t, &c, w)
-			logRecording(t, w, logger, body)
+			logRecordingWithBody(t, w, logger, body)
+		})
+	}
+}
+
+const findReadingPattern = "/devices/{deviceName}/reading"
+
+type requestCase struct {
+	deviceName string
+	method     string
+	pattern    string
+	serviceErr error
+}
+
+type findReadingCase struct {
+	name            string
+	rc              requestCase
+	wantCode        int
+	wantTemperature float64
+}
+
+var findReadingCases = []findReadingCase{
+	{"NiceReading", requestCase{"nice-device", "GET", findReadingPattern, nil}, http.StatusOK, 40},
+	{"Missing reading from service", requestCase{"nice-device", "GET", findReadingPattern, app.ErrReadingNotFound}, ReadingNotFoundCode, 0},
+	{"MissingReading", requestCase{"missing-device", "GET", findReadingPattern, nil}, ReadingNotFoundCode, 0},
+	{"BadDeviceName", requestCase{"-bad-device", "GET", findReadingPattern, nil}, ValidationErrorCode, 0},
+	{"BadConfig", requestCase{"nice-device", "GET", findReadingPattern, app.ErrConfigurationUnavailable}, ConfigurationUnavailableCode, 0},
+	{"BadDatabase", requestCase{"nice-device", "GET", findReadingPattern, app.ErrDatabaseUnavailable}, DatabaseUnavailableCode, 0},
+}
+
+func prepDeviceNameRequest(t *testing.T, directCall bool, rc requestCase, service *testutil.AppTestService) *http.Request {
+	t.Helper()
+	path := strings.Replace(rc.pattern, "{deviceName}", rc.deviceName, -1)
+	req, err := http.NewRequest("GET", path, strings.NewReader(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The following prep is done by the mux and is required for direct calls
+	if directCall {
+		req.Pattern = rc.method + " " + rc.pattern
+		if strings.Contains(rc.pattern, "{deviceName}") {
+			req.SetPathValue("deviceName", rc.deviceName)
+		}
+	}
+
+	if rc.serviceErr != nil {
+		service.ServiceErr = rc.serviceErr
+	}
+	testutil.SetAppErrors(app.ErrConfigurationUnavailable, app.ErrReadingNotFound, app.ErrReadingTimestampConflict)
+	testutil.SimpleReadingRangeTester.PrepStore(service.Store)
+	return req
+}
+
+func getBodyReadingTemperature(t *testing.T, body string) float64 {
+	t.Helper()
+	rDto := ReadingDTO{}
+	err := json.NewDecoder(strings.NewReader(body)).Decode(&rDto)
+	if err != nil {
+		t.Logf("Error [%v] parsing ReadingDTO from body: %v", err, body)
+	}
+	return rDto.Reading.Temperature
+}
+
+func TestFindReading(t *testing.T) {
+	for _, c := range findReadingCases {
+		t.Run(c.name, func(t *testing.T) {
+			logger := testutil.NewCaptureLogger()
+			service := testutil.NewAppTestService()
+			req := prepDeviceNameRequest(t, true, c.rc, service)
+			w := httptest.NewRecorder()
+			handler := NewServiceHandler(service, logger)
+			handler.FindCurrentReading(w, req)
+
+			body := w.Body.String()
+			if c.wantCode == w.Code {
+				if c.wantCode == http.StatusOK {
+					bodyTemperature := getBodyReadingTemperature(t, body)
+					if c.wantTemperature != bodyTemperature {
+						t.Errorf("FindReading got %v, want %v", bodyTemperature, c.wantTemperature)
+					}
+				}
+			} else {
+				t.Errorf("want code %d, got %d", c.wantCode, w.Code)
+			}
+			logRecordingWithBody(t, w, logger, body)
+		})
+	}
+}
+
+func TestFindReadingMux(t *testing.T) {
+	for _, c := range findReadingCases {
+		t.Run(c.name, func(t *testing.T) {
+			logger := testutil.NewCaptureLogger()
+			service := testutil.NewAppTestService()
+			req := prepDeviceNameRequest(t, false, c.rc, service)
+			w := httptest.NewRecorder()
+			handler := NewServiceHandler(service, logger)
+			mux := NewMux(handler)
+			mux.ServeHTTP(w, req)
+
+			body := w.Body.String()
+			if c.wantCode == w.Code {
+				if c.wantCode == http.StatusOK {
+					bodyTemperature := getBodyReadingTemperature(t, body)
+					if c.wantTemperature != bodyTemperature {
+						t.Errorf("FindReading got %v, want %v", bodyTemperature, c.wantTemperature)
+					}
+				}
+			} else {
+				t.Errorf("want code %d, got %d", c.wantCode, w.Code)
+			}
+			logRecordingWithBody(t, w, logger, body)
 		})
 	}
 }

@@ -50,7 +50,7 @@ func (e ErrorCode) Code() int {
 	case ConfigurationUnavailable:
 		return ConfigurationUnavailableCode
 	default:
-		return http.StatusInternalServerError
+		return 0 // Invalid ErrorCode
 	}
 }
 

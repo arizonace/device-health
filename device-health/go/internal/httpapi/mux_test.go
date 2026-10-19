@@ -1,48 +1,17 @@
 package httpapi
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/arizonace/software-engineering-practice/device-health/go/internal/testutil"
 )
-
-type HandlerCallCounter struct {
-	RecordReadingCalls      int
-	FindCurrentReadingCalls int
-	GetReadingRangeCalls    int
-	GetDeviceHealthCalls    int
-	GetServiceHealthCalls   int
-}
-
-func (c *HandlerCallCounter) recordReading(w http.ResponseWriter, r *http.Request) {
-	c.RecordReadingCalls++
-}
-
-func (c *HandlerCallCounter) findCurrentReading(w http.ResponseWriter, r *http.Request) {
-	c.FindCurrentReadingCalls++
-}
-
-func (c *HandlerCallCounter) getReadingRange(w http.ResponseWriter, r *http.Request) {
-	c.GetReadingRangeCalls++
-}
-
-func (c *HandlerCallCounter) getDeviceHealth(w http.ResponseWriter, r *http.Request) {
-	c.GetDeviceHealthCalls++
-}
-
-func (c *HandlerCallCounter) getServiceHealth(w http.ResponseWriter, r *http.Request) {
-	c.GetServiceHealthCalls++
-}
-
-func (c *HandlerCallCounter) CallCount() int {
-	return c.RecordReadingCalls + c.FindCurrentReadingCalls + c.GetReadingRangeCalls + c.GetDeviceHealthCalls + c.GetServiceHealthCalls
-}
 
 func TestNewMux(t *testing.T) {
 	testWriter := httptest.NewRecorder()
-	handler := HandlerCallCounter{0, 0, 0, 0, 0}
-	mux := NewMux(&handler)
+	handler := testutil.NewServiceCallCounter(0, 0, 0, 0, 0, 0)
+	mux := NewMux(handler)
 
 	mux.ServeHTTP(testWriter, httptest.NewRequest("POST", "/", nil))
 	if handler.CallCount() != 0 {

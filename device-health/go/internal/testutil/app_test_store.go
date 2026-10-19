@@ -21,8 +21,12 @@ type AppTestStore struct {
 	LastCtx                   context.Context
 	TestErr                   error
 	CallsToInsertReading      int
-	callsToFindCurrentReading int
-	callsToGetReadingRange    int
+	CallsToFindCurrentReading int
+	CallsToGetReadingRange    int
+	CallsToPing               int
+	LastDeviceNameArg         *domain.DeviceName
+	LastSubmissionArg         *domain.ReadingSubmission
+	LastTimeRangeArg          *domain.TimeRange
 }
 
 func NewAppTestStore() *AppTestStore {
@@ -33,11 +37,23 @@ func NewAppTestStore() *AppTestStore {
 		DeviceReadings:   make(map[string][]domain.Reading),
 		nameTimestampMap: make(map[nameTimestampKey]*domain.Reading),
 		LastCtx:          nil,
-		TestErr:          nil, CallsToInsertReading: 0, callsToFindCurrentReading: 0, callsToGetReadingRange: 0}
+		TestErr:          nil, CallsToInsertReading: 0, CallsToFindCurrentReading: 0, CallsToGetReadingRange: 0, CallsToPing: 0,
+		LastDeviceNameArg: nil, LastSubmissionArg: nil, LastTimeRangeArg: nil}
+}
+
+func (s *AppTestStore) ClearRecordings() *AppTestStore {
+	s.CallsToInsertReading = 0
+	s.CallsToFindCurrentReading = 0
+	s.CallsToGetReadingRange = 0
+	s.LastDeviceNameArg = nil
+	s.LastSubmissionArg = nil
+	s.LastTimeRangeArg = nil
+	return s
 }
 
 func (s *AppTestStore) InsertReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
 	s.CallsToInsertReading += 1
+	s.LastSubmissionArg = &submission
 	s.LastCtx = ctx
 	if s.TestErr != nil {
 		return domain.Reading{}, s.TestErr
@@ -66,7 +82,8 @@ func (s *AppTestStore) InsertReading(ctx context.Context, submission domain.Read
 }
 
 func (s *AppTestStore) FindCurrentReading(ctx context.Context, deviceName domain.DeviceName) (*domain.Reading, error) {
-	s.callsToFindCurrentReading += 1
+	s.CallsToFindCurrentReading += 1
+	s.LastDeviceNameArg = &deviceName
 	s.LastCtx = ctx
 	if s.TestErr != nil {
 		return nil, s.TestErr
@@ -82,7 +99,9 @@ func (s *AppTestStore) FindCurrentReading(ctx context.Context, deviceName domain
 }
 
 func (s *AppTestStore) GetReadingRange(ctx context.Context, deviceName domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
-	s.callsToGetReadingRange += 1
+	s.CallsToGetReadingRange += 1
+	s.LastDeviceNameArg = &deviceName
+	s.LastTimeRangeArg = &timeRange
 	s.LastCtx = ctx
 	if s.TestErr != nil {
 		return nil, s.TestErr
@@ -103,6 +122,7 @@ func (s *AppTestStore) GetReadingRange(ctx context.Context, deviceName domain.De
 }
 
 func (s *AppTestStore) Ping(ctx context.Context) error {
+	s.CallsToPing += 1
 	return s.TestErr
 }
 

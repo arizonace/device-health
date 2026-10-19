@@ -10,17 +10,20 @@ import (
 )
 
 type AppTestService struct {
+	Store                   *AppTestStore
+	Config                  *AppTestSettingsProvider
+	ServiceClock            app.Clock
+	StartTimeUTC            time.Time
+	ServiceErr              error
 	RecordReadingCalls      int
 	FindCurrentReadingCalls int
 	GetReadingRangeCalls    int
 	GetDeviceHealthCalls    int
 	PingCalls               int
 	GetServiceHealthCalls   int
-	ServiceErr              error
-	Store                   *AppTestStore
-	Config                  *AppTestSettingsProvider
-	ServiceClock            app.Clock
-	StartTimeUTC            time.Time
+	LastDeviceNameArg       *domain.DeviceName
+	LastTemperatureArg      *domain.Temperature
+	LastTimeRangeArg        *domain.TimeRange
 }
 
 func NewAppTestServiceWithArgs(store *AppTestStore, config *AppTestSettingsProvider, clock app.Clock) *AppTestService {
@@ -28,24 +31,27 @@ func NewAppTestServiceWithArgs(store *AppTestStore, config *AppTestSettingsProvi
 		store = NewAppTestStore()
 	}
 	if config == nil {
-		config = NewAppTestSettingsProvider()
+		config = NewAppTestSettingsProvider().WithNormalSettings()
 	}
 	if clock == nil {
 		clock = BaseClock
 	}
 	startTime := clock()
 	return &AppTestService{
+		Store:                   store,
+		Config:                  config,
+		ServiceClock:            clock,
+		StartTimeUTC:            startTime,
+		ServiceErr:              nil,
 		RecordReadingCalls:      0,
 		FindCurrentReadingCalls: 0,
 		GetReadingRangeCalls:    0,
 		GetDeviceHealthCalls:    0,
 		PingCalls:               0,
 		GetServiceHealthCalls:   0,
-		ServiceErr:              nil,
-		Store:                   store,
-		Config:                  config,
-		ServiceClock:            clock,
-		StartTimeUTC:            startTime,
+		LastDeviceNameArg:       nil,
+		LastTemperatureArg:      nil,
+		LastTimeRangeArg:        nil,
 	}
 }
 
@@ -53,54 +59,82 @@ func NewAppTestService() *AppTestService {
 	return NewAppTestServiceWithArgs(nil, nil, nil)
 }
 
-func (a *AppTestService) ResponsesAnswered() int {
-	return a.RecordReadingCalls + a.FindCurrentReadingCalls + a.GetReadingRangeCalls + a.GetDeviceHealthCalls + a.PingCalls + a.GetServiceHealthCalls
+func (s *AppTestService) ClearRecordings() *AppTestService {
+	s.RecordReadingCalls = 0
+	s.FindCurrentReadingCalls = 0
+	s.GetReadingRangeCalls = 0
+	s.GetDeviceHealthCalls = 0
+	s.PingCalls = 0
+	s.GetServiceHealthCalls = 0
+	s.LastDeviceNameArg = nil
+	s.LastTemperatureArg = nil
+	s.LastTimeRangeArg = nil
+	return s
 }
 
-func (a *AppTestService) RecordReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
-	a.RecordReadingCalls++
-	if a.ServiceErr != nil {
-		return domain.Reading{}, a.ServiceErr
+func (s *AppTestService) GetCallCounts() *ServiceCallCounter {
+	return NewServiceCallCounter(s.RecordReadingCalls, s.FindCurrentReadingCalls, s.GetReadingRangeCalls, s.GetDeviceHealthCalls, s.PingCalls, s.GetServiceHealthCalls)
+}
+
+func (s *AppTestService) GetCallArgs() *ServiceCallArgs {
+	return &ServiceCallArgs{LastDeviceNameArg: s.LastDeviceNameArg, LastTemperatureArg: s.LastTemperatureArg, LastTimeRangeArg: s.LastTimeRangeArg}
+}
+
+func (s *AppTestService) ResponsesAnswered() int {
+	return s.RecordReadingCalls + s.FindCurrentReadingCalls + s.GetReadingRangeCalls + s.GetDeviceHealthCalls + s.PingCalls + s.GetServiceHealthCalls
+}
+
+func (s *AppTestService) RecordReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
+	s.RecordReadingCalls++
+	subDev, subTemp := submission.Device(), submission.Temperature()
+	s.LastDeviceNameArg = &subDev
+	s.LastTemperatureArg = &subTemp
+	if s.ServiceErr != nil {
+		return domain.Reading{}, s.ServiceErr
 	}
-	reading, err := a.Store.InsertReading(ctx, submission)
+	reading, err := s.Store.InsertReading(ctx, submission)
 	return reading, err
 }
 
-func (a *AppTestService) FindCurrentReading(ctx context.Context, device domain.DeviceName) (*domain.Reading, error) {
-	a.FindCurrentReadingCalls++
-	if a.ServiceErr != nil {
-		return nil, a.ServiceErr
+func (s *AppTestService) FindCurrentReading(ctx context.Context, device domain.DeviceName) (*domain.Reading, error) {
+	s.FindCurrentReadingCalls++
+	s.LastDeviceNameArg = &device
+	if s.ServiceErr != nil {
+		return nil, s.ServiceErr
 	}
-	return a.Store.FindCurrentReading(ctx, device)
+	return s.Store.FindCurrentReading(ctx, device)
 }
 
-func (a *AppTestService) GetReadingRange(ctx context.Context, device domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
-	a.GetReadingRangeCalls++
-	if a.ServiceErr != nil {
-		return nil, a.ServiceErr
+func (s *AppTestService) GetReadingRange(ctx context.Context, device domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
+	s.GetReadingRangeCalls++
+	s.LastDeviceNameArg = &device
+	s.LastTimeRangeArg = &timeRange
+	if s.ServiceErr != nil {
+		return nil, s.ServiceErr
 	}
-	return a.Store.GetReadingRange(ctx, device, timeRange)
+	return s.Store.GetReadingRange(ctx, device, timeRange)
 }
 
-func (a *AppTestService) GetDeviceHealth(ctx context.Context, device domain.DeviceName) (domain.DeviceHealth, error) {
-	a.GetDeviceHealthCalls++
-	if a.ServiceErr != nil {
-		return domain.DeviceHealth{}, a.ServiceErr
+func (s *AppTestService) GetDeviceHealth(ctx context.Context, device domain.DeviceName) (domain.DeviceHealth, error) {
+	s.GetDeviceHealthCalls++
+	s.LastDeviceNameArg = &device
+	if s.ServiceErr != nil {
+		return domain.DeviceHealth{}, s.ServiceErr
 	}
 
-	settings, err := a.Config.Settings()
+	settings, err := s.Config.Settings()
 	if err != nil {
 		return domain.DeviceHealth{}, app.ErrConfigurationUnavailable
 	}
 
-	reading, err := a.Store.FindCurrentReading(ctx, device)
+	reading, err := s.Store.FindCurrentReading(ctx, device)
 	if errors.Is(err, app.ErrDatabaseUnavailable) {
 		return domain.DeviceHealth{}, err
 	} else if err != nil && !errors.Is(err, ErrReadingNotFound) {
 		return domain.DeviceHealth{}, app.ErrUnclassifiedDatabaseError
 	}
 
-	healthTimestamp, err := domain.NewTimestamp(a.ServiceClock())
+	healthTimestamp, err := domain.NewTimestamp(s.ServiceClock())
 	if err != nil {
 		return domain.DeviceHealth{}, app.ErrServiceInternalError
 	}
@@ -108,32 +142,32 @@ func (a *AppTestService) GetDeviceHealth(ctx context.Context, device domain.Devi
 	return health, nil
 }
 
-func (a *AppTestService) Ping(ctx context.Context) error {
-	a.PingCalls++
-	if a.ServiceErr != nil {
-		return a.ServiceErr
+func (s *AppTestService) Ping(ctx context.Context) error {
+	s.PingCalls++
+	if s.ServiceErr != nil {
+		return s.ServiceErr
 	}
-	return a.Store.Ping(ctx)
+	return s.Store.Ping(ctx)
 }
 
-func (a *AppTestService) GetServiceHealth(ctx context.Context) domain.ServiceHealth {
-	a.GetServiceHealthCalls++
+func (s *AppTestService) GetServiceHealth(ctx context.Context) domain.ServiceHealth {
+	s.GetServiceHealthCalls++
 	status := domain.Down
 	databaseStatus := domain.Down
 
-	pingErr := a.Store.Ping(ctx)
+	pingErr := s.Store.Ping(ctx)
 	if pingErr == nil {
 		databaseStatus = domain.Up
 	}
 
 	stationIdentifier := domain.StationName{}
-	settings, err := a.Config.Settings()
+	settings, err := s.Config.Settings()
 	if err == nil {
 		stationIdentifier = settings.StationIdentifier()
 		status = databaseStatus
 	}
 
-	now, _ := domain.NewTimestamp(a.ServiceClock())
-	upSeconds := now.Value().Sub(a.StartTimeUTC).Seconds()
-	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, a.ResponsesAnswered())
+	now, _ := domain.NewTimestamp(s.ServiceClock())
+	upSeconds := now.Value().Sub(s.StartTimeUTC).Seconds()
+	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, s.ResponsesAnswered())
 }
