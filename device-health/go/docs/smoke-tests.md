@@ -36,7 +36,7 @@ export DEVICE_HEALTH_DEVICE=smoke-device-01
 ## 1. Service health
 
 ~~~zsh
-curl --fail-with-body "$DEVICE_HEALTH_BASE_URL/health"
+curl -i --fail-with-body "$DEVICE_HEALTH_BASE_URL/health"
 ~~~
 
 Expect `200 OK`, `status: "UP"`, the configured `station_identifier`, a UTC `now`
@@ -46,7 +46,7 @@ value, non-negative `uptime_seconds` and `responses_answered`, and
 ## 2. Post a valid reading
 
 ~~~zsh
-curl --fail-with-body \
+curl -i --fail-with-body \
   -H "Content-Type: application/json" \
   --data '{"temperature":42.5}' \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/readings"
@@ -70,7 +70,7 @@ comparison against the following checks.
 ## 3. Get health
 
 ~~~zsh
-curl --fail-with-body \
+curl -i --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/health"
 ~~~
 
@@ -80,7 +80,7 @@ Expect `200 OK`, `status: "HEALTHY"` under the example test configuration, and
 ## 4. Get current reading
 
 ~~~zsh
-curl --fail-with-body \
+curl -i --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/reading"
 ~~~
 
@@ -92,7 +92,7 @@ Expect `200 OK` with the same `device`/`reading` shape as the POST response,
 Use a broad interval that safely includes the reading from step 2:
 
 ~~~zsh
-curl --fail-with-body --get \
+curl -i --fail-with-body --get \
   --data-urlencode 'from=2026-01-01T00:00:00.000Z' \
   --data-urlencode 'to=2027-01-01T00:00:00.000Z' \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/readings"
@@ -115,7 +115,7 @@ entirely in the past) and expect `200 OK` with an empty `readings` array.
 ## 6. Health for a never-posted device
 
 ~~~zsh
-curl --fail-with-body \
+curl -i --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/never-posted-01/health"
 ~~~
 
@@ -210,7 +210,7 @@ cp ~/.config/azonelayer/Practice/DeviceHealth/devicehealth.conf \
   /tmp/devicehealth.conf.smoke-backup
 
 # Edit the live file manually (e.g. temperature_minimum=50.0), then request:
-curl --fail-with-body \
+curl -i --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/health"
 
 # Restore the exact previous file when finished:
@@ -231,7 +231,7 @@ cp ~/.config/azonelayer/Practice/DeviceHealth/devicehealth.conf \
 
 # Introduce an invalid revision, e.g. temperature_minimum > temperature_maximum,
 # a malformed value, or a duplicate/unknown key, then request:
-curl --fail-with-body \
+curl -i --fail-with-body \
   "$DEVICE_HEALTH_BASE_URL/devices/$DEVICE_HEALTH_DEVICE/health"
 
 # Restore the exact previous file when finished:
