@@ -16,7 +16,7 @@ func compareRecordReadingResults(t *testing.T, c *recordReadingCase, w *httptest
 	t.Helper()
 	body := w.Body.String()
 	if w.Code == c.wantCode {
-		if w.Code == http.StatusOK {
+		if w.Code == http.StatusCreated {
 			dto := ReadingDTO{}
 			decoder := json.NewDecoder(strings.NewReader(body))
 			decoder.DisallowUnknownFields()
@@ -48,8 +48,8 @@ type recordReadingCase struct {
 }
 
 var recordReadingCases = []recordReadingCase{
-	{"Nice-Device-1.0", "nice-device", "{\"temperature\":1.0}", http.StatusOK, 1.0},
-	{"Negative-1.0", "nice-device", "{\"temperature\":-1.0}", http.StatusOK, -1.0},
+	{"Nice-Device-1.0", "nice-device", "{\"temperature\":1.0}", http.StatusCreated, 1.0},
+	{"Negative-1.0", "nice-device", "{\"temperature\":-1.0}", http.StatusCreated, -1.0},
 	{"-bad-name", "-bad-device-name", "{\"temperature\":1.0}", ValidationErrorCode, 0},
 	{"has space", "has space", "{\"temperature\":1.0}", ValidationErrorCode, 0},
 	{"Empty Device Name", "", "{\"temperature\":1.0}", ValidationErrorCode, 1.0},

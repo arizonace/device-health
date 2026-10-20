@@ -14,12 +14,15 @@ import (
 )
 
 const HttpOkNoError ErrorCode = "200"
+const HttpCreatedNoError ErrorCode = "201"
 const TempRedirectNoError ErrorCode = "307"
 
 func (e ErrorCode) HttpCode() int {
 	switch e {
 	case HttpOkNoError:
 		return http.StatusOK
+	case HttpCreatedNoError:
+		return http.StatusCreated
 	case TempRedirectNoError:
 		return http.StatusTemporaryRedirect
 	default:
@@ -257,13 +260,13 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(1, 0, 0, 0, 0, 0),
 		callArgs(true, NiceDeviceString, true, 1.1, false, nil),
-		HttpOkNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1.1, testutil.BaseTimestamp.String())},
+		HttpCreatedNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1.1, testutil.BaseTimestamp.String())},
 
 	{"RecordReading-1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperature1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(1, 0, 0, 0, 0, 0),
 		callArgs(true, NiceDeviceString, true, 1, false, nil),
-		HttpOkNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1, testutil.BaseTimestamp.String())},
+		HttpCreatedNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1, testutil.BaseTimestamp.String())},
 
 	{"RecordReading-BadDevice", "POST", RecordReadingPattern, BadDeviceString,
 		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
@@ -324,7 +327,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", BodyTemperatureNeg1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(1, 0, 0, 0, 0, 0),
 		callArgs(true, NiceDeviceString, true, -1.1, false, nil),
-		HttpOkNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, -1.1, testutil.BaseTimestamp.String())},
+		HttpCreatedNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, -1.1, testutil.BaseTimestamp.String())},
 
 	{"RecordReading-NegS1P1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperatureNegS1p1, false, nil, nil, nil, nil, nil, nil,

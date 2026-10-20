@@ -90,13 +90,17 @@ func (s *ServiceHandler) respondWithError(w http.ResponseWriter, code ErrorCode,
 	}
 }
 
-func (s *ServiceHandler) respondWithJsonBytes(w http.ResponseWriter, jsonResponse []byte) {
-	w.WriteHeader(http.StatusOK)
+func (s *ServiceHandler) respondWithJsonBytesAndCode(w http.ResponseWriter, jsonResponse []byte, code int) {
+	w.WriteHeader(code)
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")
 	_, err := w.Write(jsonResponse)
 	if err != nil {
 		s.logger.Printf("Error [%v] encoding response.", err)
 	}
+}
+
+func (s *ServiceHandler) respondWithJsonBytes(w http.ResponseWriter, jsonResponse []byte) {
+	s.respondWithJsonBytesAndCode(w, jsonResponse, http.StatusOK)
 }
 
 func (s *ServiceHandler) getRequestDeviceName(r *http.Request, when string) (domain.DeviceName, error, string) {
@@ -120,7 +124,7 @@ func (s *ServiceHandler) RecordReading(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.respondWithError(w, InternalError, "Error packaging response for RecordReading")
 		}
-		s.respondWithJsonBytes(w, body)
+		s.respondWithJsonBytesAndCode(w, body, http.StatusCreated)
 	}
 }
 
