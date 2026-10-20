@@ -1,6 +1,6 @@
 alias clean-go-readings='psql -d practice -U practice -c "TRUNCATE TABLE go_readings RESTART IDENTITY;"'
 alias clean-green-readings="psql -d practice -U practice -c \"DELETE FROM go_readings WHERE device_name='green-smoke-check-device';\" "
-alias go-r-m='clean-green-readings; go run ./cmd/devicehealth'
+alias go-r-m='go run ./cmd/devicehealth'
 alias go-t-a='go test ./internal/app'
 alias go-t-a-v='go test -v ./internal/app'
 alias go-t-c='go test ./internal/config'

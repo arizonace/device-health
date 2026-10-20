@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/app"
@@ -12,9 +14,16 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
+const envAddressVar = "DEVICE_HEALTH_SERVER_ADDRESS"
+
 func main() {
-	clock := util.NowUTC
 	logger := util.NewStdErrLogger()
+	listenAddress, ok := os.LookupEnv(envAddressVar)
+	if !ok || listenAddress == "" {
+		logger.Fatal(fmt.Errorf("please set environment variable %s to the server listen address", envAddressVar))
+	}
+
+	clock := util.NowUTC
 	settingsProvider := config.NewConfFileManager(logger)
 	store, err := postgres.NewReadingStore(context.Background(), nil, logger)
 	if err != nil {
@@ -28,7 +37,7 @@ func main() {
 	mux := httpapi.NewMux(handler)
 
 	server := &http.Server{
-		Addr:              ":8080",
+		Addr:              listenAddress,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
