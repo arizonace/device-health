@@ -7,7 +7,7 @@ type ErrorCode string
 
 const (
 	// ValidationError means the input was invalid or unparseable
-	ValidationError ErrorCode = "ValidationError"
+	ValidationError ErrorCode = "VALIDATION_ERROR"
 
 	// ReadingNotFound means the reading was not found in the database
 	ReadingNotFound ErrorCode = "READING_NOT_FOUND"

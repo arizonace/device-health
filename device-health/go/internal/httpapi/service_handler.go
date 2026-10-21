@@ -29,10 +29,10 @@ func (s *ServiceHandler) logAndCategorizeErrorCode(err error) ErrorCode {
 }
 
 func (s *ServiceHandler) _categorizeErrorCode(err error) ErrorCode {
-	if errors.Is(ErrPathMissingDeviceName, err) || errors.Is(ErrRequestMissingTemperature, err) || errors.Is(err, ErrInvalidJsonBody) {
+	if errors.Is(ErrPathMissingDeviceName, err) || errors.Is(ErrRequestMissingTemperature, err) || errors.Is(err, ErrInvalidJsonBody) || errors.Is(err, ErrInvalidRequest) {
 		return ValidationError
 	}
-	if errors.Is(err, ErrMissingFromTimestamp) || errors.Is(err, ErrMissingToTimestamp) || errors.Is(err, ErrInvalidFromTimestamp) || errors.Is(err, ErrMissingToTimestamp) {
+	if errors.Is(err, ErrMissingFromTimestamp) || errors.Is(err, ErrMissingToTimestamp) || errors.Is(err, ErrInvalidFromTimestamp) || errors.Is(err, ErrInvalidToTimestamp) {
 		return ValidationError
 	}
 
@@ -80,9 +80,45 @@ func HttpSafeCode(code int) int {
 	return code
 }
 
+func bodyBytesAvailable(r *http.Request) bool {
+	bytes := make([]byte, 1)
+	read, err := r.Body.Read(bytes)
+	if err == nil && read > 0 {
+		return true
+	}
+	return false
+}
+
+func checkRequest(r *http.Request, wantQueryValues int, canHaveBody bool, route string) (error, string) {
+	messages := make([]string, 0)
+	if len(r.URL.Query()) != wantQueryValues {
+		messages = append(messages, fmt.Sprintf("%d query parameters", wantQueryValues))
+	}
+	if len(r.PostForm) != 0 {
+		messages = append(messages, "0 post form parameters")
+	}
+	if !canHaveBody {
+		if bodyBytesAvailable(r) {
+			messages = append(messages, "no body")
+		}
+	}
+	if wantQueryValues > 0 {
+		for param, values := range r.URL.Query() {
+			if len(values) != 1 {
+				messages = append(messages, fmt.Sprintf("parameter '%s' to appear once", param))
+			}
+		}
+	}
+	if len(messages) > 0 {
+		message := fmt.Sprintf("%s expects %s.", route, strings.Join(messages, " and "))
+		return ErrInvalidRequest, message
+	}
+	return nil, ""
+}
+
 func (s *ServiceHandler) respondWithError(w http.ResponseWriter, code ErrorCode, message string) {
-	w.WriteHeader(HttpSafeCode(code.Code()))
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(HttpSafeCode(code.Code()))
 	dto := NewErrorResponseDTO(code.String(), message)
 	err := json.NewEncoder(w).Encode(dto)
 	if err != nil {
@@ -91,8 +127,8 @@ func (s *ServiceHandler) respondWithError(w http.ResponseWriter, code ErrorCode,
 }
 
 func (s *ServiceHandler) respondWithJsonBytesAndCode(w http.ResponseWriter, jsonResponse []byte, code int) {
-	w.WriteHeader(code)
 	w.Header().Add("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
 	_, err := w.Write(jsonResponse)
 	if err != nil {
 		s.logger.Printf("Error [%v] encoding response.", err)
@@ -103,14 +139,18 @@ func (s *ServiceHandler) respondWithJsonBytes(w http.ResponseWriter, jsonRespons
 	s.respondWithJsonBytesAndCode(w, jsonResponse, http.StatusOK)
 }
 
-func (s *ServiceHandler) getRequestDeviceName(r *http.Request, when string) (domain.DeviceName, error, string) {
+func (s *ServiceHandler) getRequestDeviceName(r *http.Request, wantQueryValues int, canHaveBody bool, route string) (domain.DeviceName, error, string) {
+	err, message := checkRequest(r, wantQueryValues, canHaveBody, route)
+	if err != nil {
+		return domain.DeviceName{}, err, message
+	}
 	deviceString := r.PathValue("deviceName")
 	if deviceString == "" {
-		return domain.DeviceName{}, ErrPathMissingDeviceName, fmt.Sprintf("Missing device name from request %s", when)
+		return domain.DeviceName{}, ErrPathMissingDeviceName, fmt.Sprintf("Missing device name from request for %s", route)
 	}
 	device, err := domain.NewDeviceName(deviceString)
 	if err != nil {
-		return domain.DeviceName{}, err, fmt.Sprintf("Error parsing device name from request %s", when)
+		return domain.DeviceName{}, err, fmt.Sprintf("Error parsing device name from request for %s", route)
 	}
 	return device, nil, ""
 }
@@ -129,7 +169,7 @@ func (s *ServiceHandler) RecordReading(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *ServiceHandler) _recordReading(r *http.Request) (ReadingDTO, error, string) {
-	device, err, message := s.getRequestDeviceName(r, "for RecordReading")
+	device, err, message := s.getRequestDeviceName(r, 0, true, "RecordReading")
 	if err != nil {
 		return ReadingDTO{}, err, message
 	}
@@ -140,6 +180,12 @@ func (s *ServiceHandler) _recordReading(r *http.Request) (ReadingDTO, error, str
 	err = decoder.Decode(&dto)
 	if err != nil {
 		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "Error decoding JSON body for RecordReading"
+	}
+	if decoder.More() {
+		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "Extra data in body for RecordReading"
+	}
+	if bodyBytesAvailable(r) {
+		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "Extra bytes in body for RecordReading"
 	}
 	if dto.Temperature == nil {
 		s.logger.Printf("Missing temperature in JSON body [%+v] for RecordReading", dto)
@@ -177,7 +223,7 @@ func (s *ServiceHandler) FindCurrentReading(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *ServiceHandler) _findCurrentReading(r *http.Request) (*ReadingDTO, error, string) {
-	device, err, message := s.getRequestDeviceName(r, "for FindCurrentReading")
+	device, err, message := s.getRequestDeviceName(r, 0, false, "FindCurrentReading")
 	if err != nil {
 		return nil, err, message
 	}
@@ -207,13 +253,16 @@ func (s *ServiceHandler) GetReadingRange(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *ServiceHandler) _getReadingRange(r *http.Request) (ReadingRangeDTO, error, string) {
-	device, err, message := s.getRequestDeviceName(r, "for GetReadingRange")
+	device, err, message := s.getRequestDeviceName(r, 2, false, "GetReadingRange")
 	if err != nil {
 		return ReadingRangeDTO{}, err, message
 	}
 	fromValue := r.FormValue("from")
 	if fromValue == "" {
 		return ReadingRangeDTO{}, ErrMissingFromTimestamp, "Error getting from timestamp from request for GetReadingRange"
+	}
+	if !strings.HasSuffix(fromValue, "Z") {
+		return ReadingRangeDTO{}, ErrInvalidFromTimestamp, "Timestamps must end in Z"
 	}
 	from, err := time.Parse(time.RFC3339, fromValue)
 	if err != nil {
@@ -222,6 +271,9 @@ func (s *ServiceHandler) _getReadingRange(r *http.Request) (ReadingRangeDTO, err
 	toValue := r.FormValue("to")
 	if toValue == "" {
 		return ReadingRangeDTO{}, ErrMissingToTimestamp, "Error getting to timestamp from request for GetReadingRange"
+	}
+	if !strings.HasSuffix(toValue, "Z") {
+		return ReadingRangeDTO{}, ErrInvalidToTimestamp, "Timestamps must end in Z"
 	}
 	to, err := time.Parse(time.RFC3339, toValue)
 	if err != nil {
@@ -256,7 +308,7 @@ func (s *ServiceHandler) GetDeviceHealth(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *ServiceHandler) _getDeviceHealth(r *http.Request) (DeviceHealthDTO, error, string) {
-	device, err, message := s.getRequestDeviceName(r, "for GetDeviceHealth")
+	device, err, message := s.getRequestDeviceName(r, 0, false, "GetDeviceHealth")
 	if err != nil {
 		return DeviceHealthDTO{}, err, message
 	}
@@ -272,6 +324,10 @@ func (s *ServiceHandler) _getDeviceHealth(r *http.Request) (DeviceHealthDTO, err
 }
 
 func (s *ServiceHandler) GetServiceHealth(w http.ResponseWriter, r *http.Request) {
+	err, message := checkRequest(r, 0, false, "GetServiceHealth")
+	if err != nil {
+		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
+	}
 	health := s.service.GetServiceHealth(r.Context())
 	stationID := health.StationIdentifier().String()
 	var pStationID *string = nil
@@ -290,5 +346,9 @@ func (s *ServiceHandler) GetServiceHealth(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		s.respondWithError(w, InternalError, "Error packaging response for GetServiceHealth")
 	}
-	s.respondWithJsonBytes(w, body)
+	code := http.StatusServiceUnavailable
+	if health.Status().String() == domain.Up.String() && health.DatabaseStatus().String() == domain.Up.String() {
+		code = http.StatusOK
+	}
+	s.respondWithJsonBytesAndCode(w, body, code)
 }

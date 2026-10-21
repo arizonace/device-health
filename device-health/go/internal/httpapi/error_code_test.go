@@ -10,7 +10,7 @@ func TestErrorCode_String(t *testing.T) {
 		e    ErrorCode
 		code int
 	}{
-		{"ValidationError", ValidationError, ValidationErrorCode},
+		{"VALIDATION_ERROR", ValidationError, ValidationErrorCode},
 		{"READING_NOT_FOUND", ReadingNotFound, ReadingNotFoundCode},
 		{"READING_TIMESTAMP_CONFLICT", ReadingTimestampConflict, ReadingTimestampConflictCode},
 		{"INTERNAL_ERROR", InternalError, InternalErrorCode},

@@ -51,5 +51,5 @@ func Advance(t domain.Timestamp, d time.Duration) domain.Timestamp {
 }
 
 func UrlEncodeTimeRange(timeRange domain.TimeRange) string {
-	return fmt.Sprintf("?from=%s&to=%s", url.PathEscape(timeRange.FromInclusive().String()), url.PathEscape(timeRange.ToInclusive().String()))
+	return fmt.Sprintf("?from=%s&to=%s", url.QueryEscape(timeRange.FromInclusive().String()), url.QueryEscape(timeRange.ToInclusive().String()))
 }

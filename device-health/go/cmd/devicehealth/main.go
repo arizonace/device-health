@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -29,6 +30,7 @@ func main() {
 	if err != nil {
 		logger.Fatal(err)
 	}
+	defer store.Close()
 	service, err := app.NewService(store, settingsProvider, clock)
 	if err != nil {
 		logger.Fatal(err)
@@ -42,7 +44,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	err = server.ListenAndServe()
-	if err != nil {
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Fatal(err)
 	}
 }

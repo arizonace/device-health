@@ -2,9 +2,11 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -47,15 +49,36 @@ const (
 	WsSurroundDeviceString = " nice-device "
 	WsInDeviceString       = "nice device"
 
-	BodyTemperature1p1     = "{\"temperature\":1.1}"
-	BodyTemperature1p      = "{\"temperature\":1.}"
-	BodyTemperatureP1      = "{\"temperature\":.1}"
-	BodyTemperature1       = "{\"temperature\":1}"
-	BodyTemperatureNeg1p1  = "{\"temperature\":-1.1}"
-	BodyTemperatureNegP1   = "{\"temperature\":-.1}"
-	BodyTemperatureNegS1p1 = "{\"temperature\":- 1.1}"
-	BodyTemperatureNegSP1  = "{\"temperature\":- .1}"
+	BodyTemperature1p1          = "{\"temperature\":1.1}"
+	BodyTemperature1p           = "{\"temperature\":1.}"
+	BodyTemperatureP1           = "{\"temperature\":.1}"
+	BodyTemperature1            = "{\"temperature\":1}"
+	BodyTemperatureNeg1p1       = "{\"temperature\":-1.1}"
+	BodyTemperatureNegP1        = "{\"temperature\":-.1}"
+	BodyTemperatureNegS1p1      = "{\"temperature\":- 1.1}"
+	BodyTemperatureNegSP1       = "{\"temperature\":- .1}"
+	BodyTemperature1p1SInside   = "{\"temperature\":1.1 }"
+	BodyTemperature1p1SOutside  = "{\"temperature\":1.1} "
+	TwoBodyTemperatures1p1      = "{\"temperature\":1.1}{\"temperature\":1.1}"
+	BodyTemperature1p1PlusH1    = "{\"temperature\":1.1} <h1>Hello World</h1>"
+	BodyTemperature1p1Humidity8 = "{\"temperature\":1.1,\"humidity\":8}"
 )
+
+func urlEncodeReverseOrderTimeRange(timeRange domain.TimeRange) string {
+	return fmt.Sprintf("?to=%s&from=%s", url.PathEscape(timeRange.ToInclusive().String()), url.PathEscape(timeRange.FromInclusive().String()))
+}
+
+func urlEncodeReverseTimeRange(timeRange domain.TimeRange) string {
+	return fmt.Sprintf("?from=%s&to=%s", url.PathEscape(timeRange.ToInclusive().String()), url.PathEscape(timeRange.FromInclusive().String()))
+}
+
+func urlEncodeReverseOrderReverseTimeRange(timeRange domain.TimeRange) string {
+	return fmt.Sprintf("?to=%s&from=%s", url.PathEscape(timeRange.FromInclusive().String()), url.PathEscape(timeRange.ToInclusive().String()))
+}
+
+func urlEncodeQueryParam(delimiter string, param string, value string) string {
+	return fmt.Sprintf("%s%s=%s", delimiter, url.QueryEscape(param), url.QueryEscape(value))
+}
 
 func logRecordingWithBody(t *testing.T, w *httptest.ResponseRecorder, logger *testutil.CaptureLogger, body string) {
 	t.Helper()
@@ -176,9 +199,9 @@ func checkDeviceHealthDTO(t *testing.T, body string, m *MuxServeHttpCase) {
 	}
 }
 
-func newServiceHealthDto(serviceStatus string, databaseStatus string) ServiceHealthDTO {
+func newServiceHealthDto(serviceStatus string, databaseStatus string, hasStationID bool) ServiceHealthDTO {
 	var pStationID *string = nil
-	if serviceStatus == "UP" {
+	if hasStationID {
 		stationID := testutil.NormalSettings.StationIdentifier().String()
 		pStationID = &stationID
 	}
@@ -347,6 +370,36 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		nil,
 		ValidationError, nil, nil},
 
+	{"RecordReading-1P1SInside", "POST", RecordReadingPattern, NiceDeviceString,
+		"", BodyTemperature1p1SInside, false, nil, nil, nil, nil, nil, nil,
+		callCounts(1, 0, 0, 0, 0, 0),
+		nil,
+		HttpCreatedNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1.1, testutil.BaseTimestamp.String())},
+
+	{"RecordReading-1P1SOutside", "POST", RecordReadingPattern, NiceDeviceString,
+		"", BodyTemperature1p1SOutside, false, nil, nil, nil, nil, nil, nil,
+		callCounts(1, 0, 0, 0, 0, 0),
+		nil,
+		HttpCreatedNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1.1, testutil.BaseTimestamp.String())},
+
+	{"RecordReading-TwoTemperatures", "POST", RecordReadingPattern, NiceDeviceString,
+		"", TwoBodyTemperatures1p1, false, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"RecordReading-1p1 Plus h1", "POST", RecordReadingPattern, NiceDeviceString,
+		"", BodyTemperature1p1PlusH1, false, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"RecordReading-1p1 Humidity 8", "POST", RecordReadingPattern, NiceDeviceString,
+		"", BodyTemperature1p1Humidity8, false, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
 	// GET will trigger GetReadingRange which has the same pattern as RecordReading but with a GET method.
 	// The time range will be missing, causing a validation error. No service method will be called.
 	{"GET-RecordReading", "GET", RecordReadingPattern, NiceDeviceString,
@@ -380,7 +433,25 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		nil,
 		ValidationError, nil, nil},
 
+	{"FindCurrentReading-WithBody", "GET", FindCurrentReadingPattern, NiceDeviceString,
+		"", BodyTemperature1p1, true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"FindCurrentReading-WithQuery", "GET", FindCurrentReadingPattern, NiceDeviceString,
+		"?admin=true", "", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
 	// GetReadingRange
+	{"GetReadingRange-Encompassing", "GET", GetReadingRangePattern, NiceDeviceString,
+		testutil.SimpleReadingRangeTester.TimeRangeEncompassingQuery, "", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 1, 0, 0, 0),
+		callArgs(true, NiceDeviceString, false, math.NaN(), true, &testutil.SimpleReadingRangeTester.TimeRangeEncompassing),
+		HttpOkNoError, checkReadingRangeDTO, newCountMinMax(11, 30, 40)},
+
 	{"GetReadingRange-AllOfTime", "GET", GetReadingRangePattern, NiceDeviceString,
 		testutil.SimpleReadingRangeTester.AllOfTimeQuery, "", true, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 1, 0, 0, 0),
@@ -422,6 +493,43 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		callCounts(0, 0, 1, 0, 0, 0),
 		callArgs(true, NiceDeviceString, false, math.NaN(), true, &testutil.SimpleReadingRangeTester.InstantOffInterval),
 		HttpOkNoError, checkReadingRangeDTO, newCountMinMax(0, math.MaxFloat64, -math.MaxFloat64)},
+
+	{"GetReadingRange-ExtraQuery", "GET", GetReadingRangePattern, NiceDeviceString,
+		testutil.SimpleReadingRangeTester.TimeRangeEncompassingQuery + "&admin=true", "", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"GetReadingRange-RepeatedFrom", "GET", GetReadingRangePattern, NiceDeviceString,
+		testutil.SimpleReadingRangeTester.TimeRangeEncompassingQuery + urlEncodeQueryParam("&", "from", testutil.SimpleReadingRangeTester.TimeRangeEncompassing.FromInclusive().String()),
+		"", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"GetReadingRange-ReverseOrderTimeRange", "GET", GetReadingRangePattern, NiceDeviceString,
+		urlEncodeReverseOrderTimeRange(testutil.SimpleReadingRangeTester.TimeRangeEncompassing), "", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 1, 0, 0, 0),
+		callArgs(true, NiceDeviceString, false, math.NaN(), true, &testutil.SimpleReadingRangeTester.TimeRangeEncompassing),
+		HttpOkNoError, checkReadingRangeDTO, newCountMinMax(11, 30, 40)},
+
+	{"GetReadingRange-ReverseTimeRange", "GET", GetReadingRangePattern, NiceDeviceString,
+		urlEncodeReverseTimeRange(testutil.SimpleReadingRangeTester.TimeRangeEncompassing), "", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"GetReadingRange-ReverseOrderReverseTimeRange", "GET", GetReadingRangePattern, NiceDeviceString,
+		urlEncodeReverseOrderReverseTimeRange(testutil.SimpleReadingRangeTester.TimeRangeEncompassing), "", true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"GetReadingRange-WithBody", "GET", GetReadingRangePattern, NiceDeviceString,
+		testutil.SimpleReadingRangeTester.TimeRangeEncompassingQuery, BodyTemperature1p1, true, nil, nil, nil, nil, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, nil},
 
 	// GetDeviceHealth
 	{"GetDeviceHealth", "GET", GetDeviceHealthPattern, NiceDeviceString,
@@ -476,13 +584,19 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", "", false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 1),
 		nil,
-		HttpOkNoError, checkServiceHealthDTO, newServiceHealthDto("UP", "UP")},
+		HttpOkNoError, checkServiceHealthDTO, newServiceHealthDto("UP", "UP", true)},
 
 	{"GetServiceHealth-ConfigUnavailable", "GET", GetServiceHealthPattern, "",
 		"", "", false, nil, nil, app.ErrConfigurationUnavailable, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 1),
 		nil,
-		HttpOkNoError, checkServiceHealthDTO, newServiceHealthDto("DOWN", "UP")},
+		ConfigurationUnavailable, checkServiceHealthDTO, newServiceHealthDto("DOWN", "UP", false)},
+
+	{"GetServiceHealth-DatabaseUnavailable", "GET", GetServiceHealthPattern, "",
+		"", "", false, nil, nil, nil, app.ErrDatabaseUnavailable, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 1),
+		nil,
+		DatabaseUnavailable, checkServiceHealthDTO, newServiceHealthDto("DOWN", "DOWN", true)},
 }
 
 func (m MuxServeHttpCase) PrepRequest(t *testing.T, service *testutil.AppTestService) *http.Request {
@@ -531,6 +645,7 @@ func TestMuxServeHttp(t *testing.T) {
 			mux := NewMux(handler)
 			mux.ServeHTTP(w, req)
 
+			t.Logf("URL: %s", req.URL)
 			body := w.Body.String()
 			logRecordingWithBody(t, w, logger, body)
 
