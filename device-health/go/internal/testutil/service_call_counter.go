@@ -1,6 +1,8 @@
 package testutil
 
-import "net/http"
+import (
+	"net/http"
+)
 
 type ServiceCallCounter struct {
 	RecordReadingCalls      int
@@ -9,10 +11,11 @@ type ServiceCallCounter struct {
 	GetDeviceHealthCalls    int
 	PingCalls               int
 	GetServiceHealthCalls   int
+	UnroutedCalls           int
 }
 
-func NewServiceCallCounter(rr int, fcr int, grr int, gdh int, ping int, gsh int) *ServiceCallCounter {
-	return &ServiceCallCounter{RecordReadingCalls: rr, FindCurrentReadingCalls: fcr, GetReadingRangeCalls: grr, GetDeviceHealthCalls: gdh, PingCalls: ping, GetServiceHealthCalls: gsh}
+func NewServiceCallCounter(rr int, fcr int, grr int, gdh int, ping int, gsh int, u int) *ServiceCallCounter {
+	return &ServiceCallCounter{RecordReadingCalls: rr, FindCurrentReadingCalls: fcr, GetReadingRangeCalls: grr, GetDeviceHealthCalls: gdh, PingCalls: ping, GetServiceHealthCalls: gsh, UnroutedCalls: u}
 }
 
 func (c *ServiceCallCounter) WithRR(val int) *ServiceCallCounter {
@@ -45,6 +48,11 @@ func (c *ServiceCallCounter) WithGSH(val int) *ServiceCallCounter {
 	return c
 }
 
+func (c *ServiceCallCounter) WithUnrouted(val int) *ServiceCallCounter {
+	c.UnroutedCalls = val
+	return c
+}
+
 func (c *ServiceCallCounter) RecordReading(w http.ResponseWriter, r *http.Request) {
 	c.RecordReadingCalls++
 }
@@ -69,8 +77,12 @@ func (c *ServiceCallCounter) Ping(w http.ResponseWriter, r *http.Request) {
 	c.PingCalls++
 }
 
+func (c *ServiceCallCounter) Unrouted(w http.ResponseWriter, r *http.Request) {
+	c.UnroutedCalls++
+}
+
 func (c *ServiceCallCounter) CallCount() int {
-	return c.RecordReadingCalls + c.FindCurrentReadingCalls + c.GetReadingRangeCalls + c.GetDeviceHealthCalls + c.PingCalls + c.GetServiceHealthCalls
+	return c.RecordReadingCalls + c.FindCurrentReadingCalls + c.GetReadingRangeCalls + c.GetDeviceHealthCalls + c.PingCalls + c.GetServiceHealthCalls + c.UnroutedCalls
 }
 
 func (c *ServiceCallCounter) Clear() {
@@ -80,6 +92,7 @@ func (c *ServiceCallCounter) Clear() {
 	c.GetDeviceHealthCalls = 0
 	c.PingCalls = 0
 	c.GetServiceHealthCalls = 0
+	c.UnroutedCalls = 0
 }
 
 func (c *ServiceCallCounter) CheckCallCounts(s *AppTestService) bool {
@@ -99,6 +112,9 @@ func (c *ServiceCallCounter) CheckCallCounts(s *AppTestService) bool {
 		return false
 	}
 	if c.GetServiceHealthCalls != s.GetServiceHealthCalls {
+		return false
+	}
+	if c.UnroutedCalls != s.UnroutedCalls {
 		return false
 	}
 	return true

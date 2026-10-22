@@ -11,5 +11,6 @@ func NewMux(handler DeviceHealthHttpHandler) *http.ServeMux {
 	mux.HandleFunc("GET /devices/{deviceName}/readings", handler.GetReadingRange)
 	mux.HandleFunc("GET /devices/{deviceName}/health", handler.GetDeviceHealth)
 	mux.HandleFunc("GET /health", handler.GetServiceHealth)
+	mux.HandleFunc("/", handler.Unrouted)
 	return mux
 }

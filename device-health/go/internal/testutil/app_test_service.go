@@ -21,6 +21,7 @@ type AppTestService struct {
 	GetDeviceHealthCalls    int
 	PingCalls               int
 	GetServiceHealthCalls   int
+	UnroutedCalls           int
 	LastDeviceNameArg       *domain.DeviceName
 	LastTemperatureArg      *domain.Temperature
 	LastTimeRangeArg        *domain.TimeRange
@@ -49,6 +50,7 @@ func NewAppTestServiceWithArgs(store *AppTestStore, config *AppTestSettingsProvi
 		GetDeviceHealthCalls:    0,
 		PingCalls:               0,
 		GetServiceHealthCalls:   0,
+		UnroutedCalls:           0,
 		LastDeviceNameArg:       nil,
 		LastTemperatureArg:      nil,
 		LastTimeRangeArg:        nil,
@@ -66,6 +68,7 @@ func (s *AppTestService) ClearRecordings() *AppTestService {
 	s.GetDeviceHealthCalls = 0
 	s.PingCalls = 0
 	s.GetServiceHealthCalls = 0
+	s.UnroutedCalls = 0
 	s.LastDeviceNameArg = nil
 	s.LastTemperatureArg = nil
 	s.LastTimeRangeArg = nil
@@ -73,7 +76,7 @@ func (s *AppTestService) ClearRecordings() *AppTestService {
 }
 
 func (s *AppTestService) GetCallCounts() *ServiceCallCounter {
-	return NewServiceCallCounter(s.RecordReadingCalls, s.FindCurrentReadingCalls, s.GetReadingRangeCalls, s.GetDeviceHealthCalls, s.PingCalls, s.GetServiceHealthCalls)
+	return NewServiceCallCounter(s.RecordReadingCalls, s.FindCurrentReadingCalls, s.GetReadingRangeCalls, s.GetDeviceHealthCalls, s.PingCalls, s.GetServiceHealthCalls, s.UnroutedCalls)
 }
 
 func (s *AppTestService) GetCallArgs() *ServiceCallArgs {
@@ -81,7 +84,7 @@ func (s *AppTestService) GetCallArgs() *ServiceCallArgs {
 }
 
 func (s *AppTestService) ResponsesAnswered() int {
-	return s.RecordReadingCalls + s.FindCurrentReadingCalls + s.GetReadingRangeCalls + s.GetDeviceHealthCalls + s.PingCalls + s.GetServiceHealthCalls
+	return s.RecordReadingCalls + s.FindCurrentReadingCalls + s.GetReadingRangeCalls + s.GetDeviceHealthCalls + s.PingCalls + s.GetServiceHealthCalls + s.UnroutedCalls
 }
 
 func (s *AppTestService) RecordReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
@@ -170,4 +173,8 @@ func (s *AppTestService) GetServiceHealth(ctx context.Context) domain.ServiceHea
 	now, _ := domain.NewTimestamp(s.ServiceClock())
 	upSeconds := now.Value().Sub(s.StartTimeUTC).Seconds()
 	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, s.ResponsesAnswered())
+}
+
+func (s *AppTestService) Unrouted(ctx context.Context) {
+	s.UnroutedCalls++
 }

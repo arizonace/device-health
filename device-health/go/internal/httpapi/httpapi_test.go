@@ -100,7 +100,11 @@ func logRecordingWithBody(t *testing.T, w *httptest.ResponseRecorder, logger *te
 }
 
 func callCounts(rr int, fcr int, grr int, gdh int, ping int, gsh int) *testutil.ServiceCallCounter {
-	return testutil.NewServiceCallCounter(rr, fcr, grr, gdh, ping, gsh)
+	return testutil.NewServiceCallCounter(rr, fcr, grr, gdh, ping, gsh, 0)
+}
+
+func callsToUnrouted(u int) *testutil.ServiceCallCounter {
+	return testutil.NewServiceCallCounter(0, 0, 0, 0, 0, 0, u)
 }
 
 func callArgs(checkDevice bool, deviceString string, checkTemperature bool, temperatureValue float64, checkTimeRange bool, timeRange *domain.TimeRange) *testutil.ServiceCallArgsChecker {
@@ -597,6 +601,18 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		callCounts(0, 0, 0, 0, 0, 1),
 		nil,
 		DatabaseUnavailable, checkServiceHealthDTO, newServiceHealthDto("DOWN", "DOWN", true)},
+
+	{"Unrouted-GET /", "GET", "/", "",
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, nil},
+
+	{"Unrouted-POST /", "POST", "/", "",
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, nil},
 }
 
 func (m MuxServeHttpCase) PrepRequest(t *testing.T, service *testutil.AppTestService) *http.Request {

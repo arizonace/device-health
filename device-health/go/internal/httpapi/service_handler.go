@@ -18,6 +18,10 @@ type ServiceHandler struct {
 	logger  util.ErrorLogger
 }
 
+func (s *ServiceHandler) Unrouted(w http.ResponseWriter, r *http.Request) {
+	s.respondWithError(w, ValidationError, "No such route")
+}
+
 func NewServiceHandler(service app.DeviceHealthService, logger util.ErrorLogger) *ServiceHandler {
 	return &ServiceHandler{service: service, logger: logger}
 }

@@ -10,13 +10,8 @@ import (
 
 func TestNewMux(t *testing.T) {
 	testWriter := httptest.NewRecorder()
-	handler := testutil.NewServiceCallCounter(0, 0, 0, 0, 0, 0)
+	handler := testutil.NewServiceCallCounter(0, 0, 0, 0, 0, 0, 0)
 	mux := NewMux(handler)
-
-	mux.ServeHTTP(testWriter, httptest.NewRequest("POST", "/", nil))
-	if handler.CallCount() != 0 {
-		t.Errorf("mux handler called %d times, want %d", handler.CallCount(), 0)
-	}
 
 	body := strings.NewReader("{\"temperature\":0.0}")
 	mux.ServeHTTP(testWriter, httptest.NewRequest("POST", "/devices/red-device/readings", body))
@@ -42,5 +37,19 @@ func TestNewMux(t *testing.T) {
 	mux.ServeHTTP(testWriter, httptest.NewRequest("GET", "/health", nil))
 	if handler.GetServiceHealthCalls != 1 {
 		t.Errorf("GetServiceHealthCalls should be 1, got %d", handler.GetServiceHealthCalls)
+	}
+
+	mux.ServeHTTP(testWriter, httptest.NewRequest("GET", "/", nil))
+	if handler.UnroutedCalls != 1 {
+		t.Errorf("UnroutedCalls should be 1, got %d", handler.UnroutedCalls)
+	}
+
+	mux.ServeHTTP(testWriter, httptest.NewRequest("POST", "/", nil))
+	if handler.UnroutedCalls != 2 {
+		t.Errorf("UnroutedCalls should be 2, got %d", handler.UnroutedCalls)
+	}
+
+	if handler.CallCount() != 7 {
+		t.Errorf("CallCount should be 7, got %d", handler.CallCount())
 	}
 }

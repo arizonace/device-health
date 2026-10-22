@@ -8,4 +8,5 @@ type DeviceHealthHttpHandler interface {
 	GetReadingRange(http.ResponseWriter, *http.Request)
 	GetDeviceHealth(http.ResponseWriter, *http.Request)
 	GetServiceHealth(http.ResponseWriter, *http.Request)
+	Unrouted(http.ResponseWriter, *http.Request)
 }
