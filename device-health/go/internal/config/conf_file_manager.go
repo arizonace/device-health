@@ -27,12 +27,12 @@ type ConfFileManager struct {
 	settingsModTime  time.Time
 	lastCheckErr     error
 	lastErrFromCheck error
-	logger           util.ErrorLogger
+	logger           util.ServiceLogger
 	settingsMutex    sync.Mutex
 }
 
 // newConfFileManagerForPath creates a ConfFileManager using a configuration file at a specific path.
-func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, logger util.ErrorLogger) *ConfFileManager {
+func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, logger util.ServiceLogger) *ConfFileManager {
 	if logger == nil {
 		logger = util.NewNullLogger()
 	}
@@ -49,7 +49,7 @@ func newConfFileManagerForPath(confPath string, confPathParser ConfPathParser, l
 }
 
 // NewConfFileManager creates a ConfFileManager using the default configuration file path.
-func NewConfFileManager(logger util.ErrorLogger) *ConfFileManager {
+func NewConfFileManager(logger util.ServiceLogger) *ConfFileManager {
 	return newConfFileManagerForPath(defaultConfPath(), NewDiskConfFileParser(), logger)
 }
 

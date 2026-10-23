@@ -7,13 +7,13 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
-// CaptureLogger implements ErrorLogger by capturing logged messages.
+// CaptureLogger implements ServiceLogger by capturing logged messages.
 type CaptureLogger struct {
 	messages []string
 }
 
-// Ensure assignability to ErrorLogger
-var _ util.ErrorLogger = (*CaptureLogger)(nil)
+// Ensure assignability to ServiceLogger
+var _ util.ServiceLogger = (*CaptureLogger)(nil)
 
 // NewCaptureLogger creates a CaptureLogger
 func NewCaptureLogger() *CaptureLogger {

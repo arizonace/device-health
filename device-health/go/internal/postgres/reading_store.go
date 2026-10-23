@@ -20,7 +20,7 @@ const envDbUrlVar = "DEVICE_HEALTH_DATABASE_URL"
 // ReadingStore communicates with the PostgreSQL database.
 type ReadingStore struct {
 	pool   *pgxpool.Pool
-	logger util.ErrorLogger
+	logger util.ServiceLogger
 }
 
 // Compile time verification that postgres.ReadingStore implements app.ReadingStore
@@ -46,7 +46,7 @@ func DefaultDbConfig() (*pgxpool.Config, error) {
 }
 
 // NewReadingStore creates a ReadingStore given a specific poolConfig
-func NewReadingStore(ctx context.Context, poolConfig *pgxpool.Config, logger util.ErrorLogger) (*ReadingStore, error) {
+func NewReadingStore(ctx context.Context, poolConfig *pgxpool.Config, logger util.ServiceLogger) (*ReadingStore, error) {
 	if logger == nil {
 		logger = &util.NullLogger{}
 	}
@@ -73,7 +73,7 @@ func (r *ReadingStore) Close() {
 	}
 }
 
-func logAndClassifyError(logger util.ErrorLogger, err error, when string) error {
+func logAndClassifyError(logger util.ServiceLogger, err error, when string) error {
 	debugLogString, ok := os.LookupEnv("DEBUG_LOG")
 	debugLog := ok && debugLogString == "true"
 	if debugLog {

@@ -47,6 +47,6 @@ func TestNewCaptureLogger(t *testing.T) {
 	}
 }
 
-func TestCaptureLogger_IsErrorLogger(t *testing.T) {
-	var _ util.ErrorLogger = NewCaptureLogger()
+func TestCaptureLogger_IsServiceLogger(t *testing.T) {
+	var _ util.ServiceLogger = NewCaptureLogger()
 }

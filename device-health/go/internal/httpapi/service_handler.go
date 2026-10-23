@@ -28,14 +28,14 @@ const (
 
 type ServiceHandler struct {
 	service app.DeviceHealthService
-	logger  util.ErrorLogger
+	logger  util.ServiceLogger
 }
 
 func (s *ServiceHandler) Unrouted(w http.ResponseWriter, r *http.Request) {
 	s.respondWithError(w, ValidationError, errMsgNoSuchRoute)
 }
 
-func NewServiceHandler(service app.DeviceHealthService, logger util.ErrorLogger) *ServiceHandler {
+func NewServiceHandler(service app.DeviceHealthService, logger util.ServiceLogger) *ServiceHandler {
 	return &ServiceHandler{service: service, logger: logger}
 }
 

@@ -5,12 +5,12 @@ import (
 	"os"
 )
 
-// ErrorLogger is an injectable narrow interface used for logging
-type ErrorLogger interface {
+// ServiceLogger is an injectable narrow interface used for logging
+type ServiceLogger interface {
 	Printf(format string, args ...any)
 }
 
-// NullLogger implements ErrorLogger by ignoring log requests.
+// NullLogger implements ServiceLogger by ignoring log requests.
 type NullLogger struct {
 }
 
