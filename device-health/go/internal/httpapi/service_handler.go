@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -13,13 +14,25 @@ import (
 	"github.com/arizonace/software-engineering-practice/device-health/go/internal/util"
 )
 
+const (
+	errMsgNoSuchRoute        = "No such route"
+	errMsgExtraBodyDataRR    = "Extra data in body for RecordReading"
+	errMsgDecodingJsonRR     = "Error decoding JSON body for RecordReading"
+	errMsgParsingDeviceNameF = "Error parsing device name from request for %s"
+	errMsgMissingDeviceNameF = "Missing device name from request for %s"
+	errMsgGettingFromGRR     = "Error getting 'from' timestamp from request for GetReadingRange"
+	errMsgParsingFromGRR     = "Error parsing 'from' timestamp for GetReadingRange"
+	errMsgGettingToGRR       = "Error getting 'to' timestamp from request for GetReadingRange"
+	errMsgParsingToGRR       = "Error parsing 'to' timestamp for GetReadingRange"
+)
+
 type ServiceHandler struct {
 	service app.DeviceHealthService
 	logger  util.ErrorLogger
 }
 
 func (s *ServiceHandler) Unrouted(w http.ResponseWriter, r *http.Request) {
-	s.respondWithError(w, ValidationError, "No such route")
+	s.respondWithError(w, ValidationError, errMsgNoSuchRoute)
 }
 
 func NewServiceHandler(service app.DeviceHealthService, logger util.ErrorLogger) *ServiceHandler {
@@ -150,11 +163,11 @@ func (s *ServiceHandler) getRequestDeviceName(r *http.Request, wantQueryValues i
 	}
 	deviceString := r.PathValue("deviceName")
 	if deviceString == "" {
-		return domain.DeviceName{}, ErrPathMissingDeviceName, fmt.Sprintf("Missing device name from request for %s", route)
+		return domain.DeviceName{}, ErrPathMissingDeviceName, fmt.Sprintf(errMsgMissingDeviceNameF, route)
 	}
 	device, err := domain.NewDeviceName(deviceString)
 	if err != nil {
-		return domain.DeviceName{}, err, fmt.Sprintf("Error parsing device name from request for %s", route)
+		return domain.DeviceName{}, err, fmt.Sprintf(errMsgParsingDeviceNameF, route)
 	}
 	return device, nil, ""
 }
@@ -183,14 +196,13 @@ func (s *ServiceHandler) _recordReading(r *http.Request) (ReadingDTO, error, str
 	decoder.DisallowUnknownFields()
 	err = decoder.Decode(&dto)
 	if err != nil {
-		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "Error decoding JSON body for RecordReading"
+		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), errMsgDecodingJsonRR
 	}
-	if decoder.More() {
-		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "Extra data in body for RecordReading"
+	err = decoder.Decode(&dto)
+	if !errors.Is(err, io.EOF) {
+		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), errMsgExtraBodyDataRR
 	}
-	if bodyBytesAvailable(r) {
-		return ReadingDTO{}, errors.Join(ErrInvalidJsonBody, err), "Extra bytes in body for RecordReading"
-	}
+
 	if dto.Temperature == nil {
 		s.logger.Printf("Missing temperature in JSON body [%+v] for RecordReading", dto)
 		return ReadingDTO{}, ErrRequestMissingTemperature, "Missing temperature in JSON body for RecordReading"
@@ -263,25 +275,25 @@ func (s *ServiceHandler) _getReadingRange(r *http.Request) (ReadingRangeDTO, err
 	}
 	fromValue := r.FormValue("from")
 	if fromValue == "" {
-		return ReadingRangeDTO{}, ErrMissingFromTimestamp, "Error getting from timestamp from request for GetReadingRange"
+		return ReadingRangeDTO{}, ErrMissingFromTimestamp, errMsgGettingFromGRR
 	}
 	if !strings.HasSuffix(fromValue, "Z") {
 		return ReadingRangeDTO{}, ErrInvalidFromTimestamp, "Timestamps must end in Z"
 	}
 	from, err := time.Parse(time.RFC3339, fromValue)
 	if err != nil {
-		return ReadingRangeDTO{}, errors.Join(ErrInvalidFromTimestamp, err), "Error parsing from time for GetReadingRange"
+		return ReadingRangeDTO{}, errors.Join(ErrInvalidFromTimestamp, err), errMsgParsingFromGRR
 	}
 	toValue := r.FormValue("to")
 	if toValue == "" {
-		return ReadingRangeDTO{}, ErrMissingToTimestamp, "Error getting to timestamp from request for GetReadingRange"
+		return ReadingRangeDTO{}, ErrMissingToTimestamp, errMsgGettingToGRR
 	}
 	if !strings.HasSuffix(toValue, "Z") {
 		return ReadingRangeDTO{}, ErrInvalidToTimestamp, "Timestamps must end in Z"
 	}
 	to, err := time.Parse(time.RFC3339, toValue)
 	if err != nil {
-		return ReadingRangeDTO{}, errors.Join(ErrInvalidToTimestamp, err), "Error parsing to time for GetReadingRange"
+		return ReadingRangeDTO{}, errors.Join(ErrInvalidToTimestamp, err), errMsgParsingToGRR
 	}
 	timeRange, err := domain.NewTimeRangeFromTimes(from, to)
 	if err != nil {
@@ -331,6 +343,7 @@ func (s *ServiceHandler) GetServiceHealth(w http.ResponseWriter, r *http.Request
 	err, message := checkRequest(r, 0, false, "GetServiceHealth")
 	if err != nil {
 		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
+		return
 	}
 	health := s.service.GetServiceHealth(r.Context())
 	stationID := health.StationIdentifier().String()
@@ -349,6 +362,7 @@ func (s *ServiceHandler) GetServiceHealth(w http.ResponseWriter, r *http.Request
 	body, err := json.Marshal(dto)
 	if err != nil {
 		s.respondWithError(w, InternalError, "Error packaging response for GetServiceHealth")
+		return
 	}
 	code := http.StatusServiceUnavailable
 	if health.Status().String() == domain.Up.String() && health.DatabaseStatus().String() == domain.Up.String() {

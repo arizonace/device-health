@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -115,10 +117,10 @@ func prepSettingsMaxTemp38(t *testing.T, m *MuxServeHttpCase, service *testutil.
 	service.Config.WithSettings(testutil.NormalSettingsValues.WithTemperatures(0, 38).AsSettings())
 }
 
-func checkReadingDTO(t *testing.T, body string, m *MuxServeHttpCase) {
+func checkReadingDTO(t *testing.T, decoder *json.Decoder, m *MuxServeHttpCase) {
 	t.Helper()
 	bodyDto := ReadingDTO{}
-	err := json.NewDecoder(strings.NewReader(body)).Decode(&bodyDto)
+	err := decoder.Decode(&bodyDto)
 	if err != nil {
 		t.Fatalf("error [%v] decoding reading from body", err)
 	}
@@ -130,6 +132,11 @@ func checkReadingDTO(t *testing.T, body string, m *MuxServeHttpCase) {
 		}
 	} else {
 		t.Error("Missing checker data")
+	}
+
+	err = decoder.Decode(&bodyDto)
+	if !errors.Is(err, io.EOF) {
+		t.Errorf("Error %v instead of EOF after expected body", err)
 	}
 }
 
@@ -158,10 +165,10 @@ func readingsCountMinMax(readings []ReadingValueDTO) countMinMax {
 	return newCountMinMax(count, minTemp, maxTemp)
 }
 
-func checkReadingRangeDTO(t *testing.T, body string, m *MuxServeHttpCase) {
+func checkReadingRangeDTO(t *testing.T, decoder *json.Decoder, m *MuxServeHttpCase) {
 	t.Helper()
 	bodyDto := ReadingRangeDTO{}
-	err := json.NewDecoder(strings.NewReader(body)).Decode(&bodyDto)
+	err := decoder.Decode(&bodyDto)
 	if err != nil {
 		t.Fatalf("error [%v] decoding reading range from body", err)
 	}
@@ -184,10 +191,10 @@ func newDeviceHealthDtoWithReading(device string, status string, temperature flo
 	return DeviceHealthDTO{Device: device, Status: status, LastReadingIfKnown: &ReadingValueDTO{Temperature: temperature, Timestamp: timestamp}}
 }
 
-func checkDeviceHealthDTO(t *testing.T, body string, m *MuxServeHttpCase) {
+func checkDeviceHealthDTO(t *testing.T, decoder *json.Decoder, m *MuxServeHttpCase) {
 	t.Helper()
 	bodyDto := DeviceHealthDTO{}
-	err := json.NewDecoder(strings.NewReader(body)).Decode(&bodyDto)
+	err := decoder.Decode(&bodyDto)
 	if err != nil {
 		t.Fatalf("error [%v] decoding device health from body", err)
 	}
@@ -199,7 +206,6 @@ func checkDeviceHealthDTO(t *testing.T, body string, m *MuxServeHttpCase) {
 		}
 	} else {
 		t.Error("Missing checker data")
-
 	}
 }
 
@@ -220,10 +226,10 @@ func newServiceHealthDto(serviceStatus string, databaseStatus string, hasStation
 	}
 }
 
-func checkServiceHealthDTO(t *testing.T, body string, m *MuxServeHttpCase) {
+func checkServiceHealthDTO(t *testing.T, decoder *json.Decoder, m *MuxServeHttpCase) {
 	t.Helper()
 	bodyDto := ServiceHealthDTO{}
-	err := json.NewDecoder(strings.NewReader(body)).Decode(&bodyDto)
+	err := decoder.Decode(&bodyDto)
 	if err != nil {
 		t.Fatalf("error [%v] decoding service health from body", err)
 	}
@@ -238,10 +244,10 @@ func checkServiceHealthDTO(t *testing.T, body string, m *MuxServeHttpCase) {
 	}
 }
 
-func checkErrorCode(t *testing.T, body string, m *MuxServeHttpCase) {
+func checkErrorCode(t *testing.T, decoder *json.Decoder, m *MuxServeHttpCase) {
 	t.Helper()
 	bodyDto := ErrorResponseDTO{}
-	err := json.NewDecoder(strings.NewReader(body)).Decode(&bodyDto)
+	err := decoder.Decode(&bodyDto)
 	if err != nil {
 		t.Fatalf("error [%v] decoding error response from body", err)
 	}
@@ -261,6 +267,14 @@ func checkErrorCode(t *testing.T, body string, m *MuxServeHttpCase) {
 	}
 }
 
+func newValidationErrorResponse(message string) ErrorResponseDTO {
+	return NewErrorResponseDTO(ValidationError.String(), message)
+}
+
+func newValidationErrorResponseF(messageF string, args ...any) ErrorResponseDTO {
+	return NewErrorResponseDTO(ValidationError.String(), fmt.Sprintf(messageF, args...))
+}
+
 type MuxServeHttpCase struct {
 	name           string
 	method         string
@@ -278,7 +292,7 @@ type MuxServeHttpCase struct {
 	wantCallCounts *testutil.ServiceCallCounter
 	wantCallArgs   *testutil.ServiceCallArgsChecker
 	wantErrorCode  ErrorCode
-	checker        func(t *testing.T, body string, m *MuxServeHttpCase)
+	checker        func(t *testing.T, decoder *json.Decoder, m *MuxServeHttpCase)
 	checkerData    any
 }
 
@@ -296,59 +310,59 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		HttpCreatedNoError, checkReadingDTO, NewReadingDTO(NiceDeviceString, 1, testutil.BaseTimestamp.String())},
 
 	{"RecordReading-BadDevice", "POST", RecordReadingPattern, BadDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "RecordReading")},
 
 	// Does not match the pattern. Triggers a 307 - redirect
 	{"RecordReading-EmptyDevice", "POST", RecordReadingPattern, EmptyDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
 		TempRedirectNoError, nil, nil},
 
 	{"RecordReading-WsDevice", "POST", RecordReadingPattern, WsDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "RecordReading")},
 
 	{"RecordReading-WsInDevice", "POST", RecordReadingPattern, WsInDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "RecordReading")},
 
 	{"RecordReading-WsPrefixDevice", "POST", RecordReadingPattern, WsPrefixDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "RecordReading")},
 
 	{"RecordReading-WsSuffixDevice", "POST", RecordReadingPattern, WsSuffixDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "RecordReading")},
 
 	{"RecordReading-WsSurroundDevice", "POST", RecordReadingPattern, WsSurroundDeviceString,
-		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
+		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "RecordReading")},
 
 	{"RecordReading-1p", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperature1p, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponse(errMsgDecodingJsonRR)},
 
 	{"RecordReading-P1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperatureP1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponse(errMsgDecodingJsonRR)},
 
 	{"RecordReading-Neg1P1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperatureNeg1p1, false, nil, nil, nil, nil, nil, nil,
@@ -360,13 +374,13 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", BodyTemperatureNegS1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, NewErrorResponseDTO(ValidationError.String(), errMsgDecodingJsonRR)},
 
 	{"RecordReading-NegP1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperatureNegP1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, NewErrorResponseDTO(ValidationError.String(), errMsgDecodingJsonRR)},
 
 	{"RecordReading-NegSP1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperatureNegSP1, false, nil, nil, nil, nil, nil, nil,
@@ -390,19 +404,19 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", TwoBodyTemperatures1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, NewErrorResponseDTO(ValidationError.String(), errMsgExtraBodyDataRR)},
 
 	{"RecordReading-1p1 Plus h1", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperature1p1PlusH1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, NewErrorResponseDTO(ValidationError.String(), errMsgExtraBodyDataRR)},
 
 	{"RecordReading-1p1 Humidity 8", "POST", RecordReadingPattern, NiceDeviceString,
 		"", BodyTemperature1p1Humidity8, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, NewErrorResponseDTO(ValidationError.String(), errMsgDecodingJsonRR)},
 
 	// GET will trigger GetReadingRange which has the same pattern as RecordReading but with a GET method.
 	// The time range will be missing, causing a validation error. No service method will be called.
@@ -410,7 +424,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponse("GetReadingRange expects 2 query parameters and no body.")},
 
 	// FindCurrentReading
 	{"FindCurrentReading", "GET", FindCurrentReadingPattern, NiceDeviceString,
@@ -533,7 +547,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		testutil.SimpleReadingRangeTester.TimeRangeEncompassingQuery, BodyTemperature1p1, true, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponse("GetReadingRange expects no body.")},
 
 	// GetDeviceHealth
 	{"GetDeviceHealth", "GET", GetDeviceHealthPattern, NiceDeviceString,
@@ -554,7 +568,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", "", false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponseF(errMsgParsingDeviceNameF, "GetDeviceHealth")},
 
 	{"GetDeviceHealth-Empty", "GET", GetDeviceHealthPattern, EmptyDeviceString,
 		"", "", false, nil, nil, nil, nil, nil, nil,
@@ -602,17 +616,72 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		nil,
 		DatabaseUnavailable, checkServiceHealthDTO, newServiceHealthDto("DOWN", "DOWN", true)},
 
+	{"GetServiceHealth-WithQuery", "GET", GetServiceHealthPattern, "",
+		"?admin=true", "", false, nil, nil, nil, app.ErrDatabaseUnavailable, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse("GetServiceHealth expects 0 query parameters.")},
+
+	{"GetServiceHealth-WithBody", "GET", GetServiceHealthPattern, "",
+		"", BodyTemperature1p1, false, nil, nil, nil, app.ErrDatabaseUnavailable, nil, nil,
+		callCounts(0, 0, 0, 0, 0, 0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse("GetServiceHealth expects no body.")},
+
+	// Unrouted
 	{"Unrouted-GET /", "GET", "/", "",
 		"", "", false, nil, nil, nil, nil, nil, nil,
 		callsToUnrouted(0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
 
 	{"Unrouted-POST /", "POST", "/", "",
 		"", "", false, nil, nil, nil, nil, nil, nil,
 		callsToUnrouted(0),
 		nil,
-		ValidationError, nil, nil},
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
+
+	{"Unrouted-GET / with query", "GET", "/", "",
+		"?admin=true", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
+
+	{"Unrouted-POST / with query", "POST", "/", "",
+		"?admin=true", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
+
+	{"Unrouted-GET /devices", "GET", "/devices", "",
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
+
+	{"Unrouted-POST /devices", "POST", "/devices", "",
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
+
+	{"Unrouted-POST /health", "POST", "/health", "",
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
+
+	{"Redirected-GET /health//", "GET", "/health//", "",
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		TempRedirectNoError, nil, nil},
+
+	{"Unrouted-GET /readings/device/", "GET", "/readings/device/{deviceName}", NiceDeviceString,
+		"", "", false, nil, nil, nil, nil, nil, nil,
+		callsToUnrouted(0),
+		nil,
+		ValidationError, nil, newValidationErrorResponse(errMsgNoSuchRoute)},
 }
 
 func (m MuxServeHttpCase) PrepRequest(t *testing.T, service *testutil.AppTestService) *http.Request {
@@ -664,6 +733,9 @@ func TestMuxServeHttp(t *testing.T) {
 			t.Logf("URL: %s", req.URL)
 			body := w.Body.String()
 			logRecordingWithBody(t, w, logger, body)
+			bodyReader := strings.NewReader(body)
+			decoder := json.NewDecoder(bodyReader)
+			decoder.DisallowUnknownFields()
 
 			if c.wantCallCounts != nil && !c.wantCallCounts.CheckCallCounts(service) {
 				t.Errorf("Unexpected call counts: %v instead of %v", service.GetCallCounts(), c.wantCallCounts)
@@ -674,17 +746,24 @@ func TestMuxServeHttp(t *testing.T) {
 
 			if c.wantErrorCode.HttpCode() == w.Code {
 				if c.checker != nil {
-					c.checker(t, body, &c)
+					c.checker(t, decoder, &c)
 				} else if c.wantErrorCode.HttpCode() > 399 {
-					checkErrorCode(t, body, &c)
+					checkErrorCode(t, decoder, &c)
 				} else if c.wantErrorCode == TempRedirectNoError {
 					// no check for redirect
+					return
 				} else {
 					// Success with no checker. Bad test case.
 					t.Error("Success with no check")
 				}
 			} else {
 				t.Errorf("Unexpected Code %v instead of %v", w.Code, c.wantErrorCode)
+			}
+
+			bodyDto := ErrorResponseDTO{}
+			err := decoder.Decode(&bodyDto)
+			if !errors.Is(err, io.EOF) {
+				t.Errorf("Error %v instead of EOF after expected body", err)
 			}
 		})
 	}
