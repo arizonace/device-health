@@ -18,7 +18,7 @@ import (
 const envAddressVar = "DEVICE_HEALTH_SERVER_ADDRESS"
 
 func main() {
-	logger := util.NewStdErrLogger()
+	var logger util.ServiceLogger = util.NewStdErrLogger()
 	listenAddress, ok := os.LookupEnv(envAddressVar)
 	if !ok || listenAddress == "" {
 		logger.Fatal(fmt.Errorf("please set environment variable %s to the server listen address", envAddressVar))
