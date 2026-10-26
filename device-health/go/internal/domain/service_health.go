@@ -7,7 +7,7 @@ type ServiceHealth struct {
 	now               Timestamp
 	uptimeSeconds     int
 	databaseStatus    ServiceStatus
-	responsesAnswered int
+	responsesAnswered uint64
 }
 
 // NewServiceHealth creates a ServiceHealth instance from all the arguments
@@ -17,7 +17,7 @@ func NewServiceHealth(
 	now Timestamp,
 	uptimeSeconds int,
 	databaseStatus ServiceStatus,
-	responsesAnswered int,
+	responsesAnswered uint64,
 ) ServiceHealth {
 	return ServiceHealth{
 		status:            status,
@@ -45,4 +45,4 @@ func (s *ServiceHealth) UptimeSeconds() int { return s.uptimeSeconds }
 func (s *ServiceHealth) DatabaseStatus() ServiceStatus { return s.databaseStatus }
 
 // ResponsesAnswered is the number of service requests that have been answered, including this one.
-func (s *ServiceHealth) ResponsesAnswered() int { return s.responsesAnswered }
+func (s *ServiceHealth) ResponsesAnswered() uint64 { return s.responsesAnswered }

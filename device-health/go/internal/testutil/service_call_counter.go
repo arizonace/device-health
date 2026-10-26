@@ -5,50 +5,50 @@ import (
 )
 
 type ServiceCallCounter struct {
-	RecordReadingCalls      int
-	FindCurrentReadingCalls int
-	GetReadingRangeCalls    int
-	GetDeviceHealthCalls    int
-	PingCalls               int
-	GetServiceHealthCalls   int
-	UnroutedCalls           int
+	RecordReadingCalls      uint64
+	FindCurrentReadingCalls uint64
+	GetReadingRangeCalls    uint64
+	GetDeviceHealthCalls    uint64
+	PingCalls               uint64
+	GetServiceHealthCalls   uint64
+	UnroutedCalls           uint64
 }
 
-func NewServiceCallCounter(rr int, fcr int, grr int, gdh int, ping int, gsh int, u int) *ServiceCallCounter {
+func NewServiceCallCounter(rr uint64, fcr uint64, grr uint64, gdh uint64, ping uint64, gsh uint64, u uint64) *ServiceCallCounter {
 	return &ServiceCallCounter{RecordReadingCalls: rr, FindCurrentReadingCalls: fcr, GetReadingRangeCalls: grr, GetDeviceHealthCalls: gdh, PingCalls: ping, GetServiceHealthCalls: gsh, UnroutedCalls: u}
 }
 
-func (c *ServiceCallCounter) WithRR(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithRR(val uint64) *ServiceCallCounter {
 	c.RecordReadingCalls = val
 	return c
 }
 
-func (c *ServiceCallCounter) WithFCR(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithFCR(val uint64) *ServiceCallCounter {
 	c.FindCurrentReadingCalls = val
 	return c
 }
 
-func (c *ServiceCallCounter) WithGRR(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithGRR(val uint64) *ServiceCallCounter {
 	c.GetReadingRangeCalls = val
 	return c
 }
 
-func (c *ServiceCallCounter) WithGDH(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithGDH(val uint64) *ServiceCallCounter {
 	c.GetDeviceHealthCalls = val
 	return c
 }
 
-func (c *ServiceCallCounter) WithPing(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithPing(val uint64) *ServiceCallCounter {
 	c.PingCalls = val
 	return c
 }
 
-func (c *ServiceCallCounter) WithGSH(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithGSH(val uint64) *ServiceCallCounter {
 	c.GetServiceHealthCalls = val
 	return c
 }
 
-func (c *ServiceCallCounter) WithUnrouted(val int) *ServiceCallCounter {
+func (c *ServiceCallCounter) WithUnrouted(val uint64) *ServiceCallCounter {
 	c.UnroutedCalls = val
 	return c
 }
@@ -81,7 +81,7 @@ func (c *ServiceCallCounter) Unrouted(w http.ResponseWriter, r *http.Request) {
 	c.UnroutedCalls++
 }
 
-func (c *ServiceCallCounter) CallCount() int {
+func (c *ServiceCallCounter) CallCount() uint64 {
 	return c.RecordReadingCalls + c.FindCurrentReadingCalls + c.GetReadingRangeCalls + c.GetDeviceHealthCalls + c.PingCalls + c.GetServiceHealthCalls + c.UnroutedCalls
 }
 

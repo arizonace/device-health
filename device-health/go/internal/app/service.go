@@ -15,7 +15,7 @@ type Service struct {
 	settingsProvider  SettingsProvider
 	clock             util.Clock
 	startTimeUTC      time.Time
-	responsesAnswered int
+	responsesAnswered uint64
 }
 
 // NewService creates a new service object depending on a ReadingStore, as SettingsProvider and a Clock.

@@ -53,7 +53,7 @@ type ServiceHealthDTO struct {
 	Now               string  `json:"now"`
 	UptimeSeconds     int     `json:"uptime_seconds"`
 	DatabaseStatus    string  `json:"database"`
-	ResponsesAnswered int     `json:"responses_answered"`
+	ResponsesAnswered uint64  `json:"responses_answered"`
 }
 
 type ErrorDTO struct {

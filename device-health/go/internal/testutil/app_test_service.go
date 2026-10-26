@@ -15,13 +15,13 @@ type AppTestService struct {
 	ServiceClock            util.Clock
 	StartTimeUTC            time.Time
 	ServiceErr              error
-	RecordReadingCalls      int
-	FindCurrentReadingCalls int
-	GetReadingRangeCalls    int
-	GetDeviceHealthCalls    int
-	PingCalls               int
-	GetServiceHealthCalls   int
-	UnroutedCalls           int
+	RecordReadingCalls      uint64
+	FindCurrentReadingCalls uint64
+	GetReadingRangeCalls    uint64
+	GetDeviceHealthCalls    uint64
+	PingCalls               uint64
+	GetServiceHealthCalls   uint64
+	UnroutedCalls           uint64
 	LastDeviceNameArg       *domain.DeviceName
 	LastTemperatureArg      *domain.Temperature
 	LastTimeRangeArg        *domain.TimeRange
@@ -83,7 +83,7 @@ func (s *AppTestService) GetCallArgs() *ServiceCallArgs {
 	return &ServiceCallArgs{LastDeviceNameArg: s.LastDeviceNameArg, LastTemperatureArg: s.LastTemperatureArg, LastTimeRangeArg: s.LastTimeRangeArg}
 }
 
-func (s *AppTestService) ResponsesAnswered() int {
+func (s *AppTestService) ResponsesAnswered() uint64 {
 	return s.RecordReadingCalls + s.FindCurrentReadingCalls + s.GetReadingRangeCalls + s.GetDeviceHealthCalls + s.PingCalls + s.GetServiceHealthCalls + s.UnroutedCalls
 }
 

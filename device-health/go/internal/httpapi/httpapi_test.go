@@ -98,11 +98,11 @@ func logRecordingWithBody(t *testing.T, w *httptest.ResponseRecorder, logger *te
 	}
 }
 
-func callCounts(rr int, fcr int, grr int, gdh int, ping int, gsh int) *testutil.ServiceCallCounter {
+func callCounts(rr uint64, fcr uint64, grr uint64, gdh uint64, ping uint64, gsh uint64) *testutil.ServiceCallCounter {
 	return testutil.NewServiceCallCounter(rr, fcr, grr, gdh, ping, gsh, 0)
 }
 
-func callsToUnrouted(u int) *testutil.ServiceCallCounter {
+func callsToUnrouted(u uint64) *testutil.ServiceCallCounter {
 	return testutil.NewServiceCallCounter(0, 0, 0, 0, 0, 0, u)
 }
 
