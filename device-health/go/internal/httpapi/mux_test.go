@@ -11,7 +11,7 @@ import (
 func TestNewMux(t *testing.T) {
 	testWriter := httptest.NewRecorder()
 	handler := testutil.NewServiceCallCounter(0, 0, 0, 0, 0, 0, 0)
-	mux := NewMux(handler)
+	mux := newMuxHandler(handler)
 
 	body := strings.NewReader("{\"temperature\":0.0}")
 	mux.ServeHTTP(testWriter, httptest.NewRequest("POST", "/devices/red-device/readings", body))

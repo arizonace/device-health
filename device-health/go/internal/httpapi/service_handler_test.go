@@ -101,7 +101,7 @@ func TestRecordReadingMux(t *testing.T) {
 			logger := testutil.NewCaptureLogger()
 			service := testutil.NewAppTestService()
 			handler := NewServiceHandler(service, logger)
-			mux := NewMux(handler)
+			mux := newMuxHandler(handler)
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, req)
 
@@ -204,7 +204,7 @@ func TestFindReadingMux(t *testing.T) {
 			req := prepDeviceNameRequest(t, false, c.rc, service)
 			w := httptest.NewRecorder()
 			handler := NewServiceHandler(service, logger)
-			mux := NewMux(handler)
+			mux := newMuxHandler(handler)
 			mux.ServeHTTP(w, req)
 
 			body := w.Body.String()

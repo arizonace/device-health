@@ -19,7 +19,6 @@ import (
 
 const HttpOkNoError ErrorCode = "200"
 const HttpCreatedNoError ErrorCode = "201"
-const TempRedirectNoError ErrorCode = "307"
 
 func (e ErrorCode) HttpCode() int {
 	switch e {
@@ -27,8 +26,6 @@ func (e ErrorCode) HttpCode() int {
 		return http.StatusOK
 	case HttpCreatedNoError:
 		return http.StatusCreated
-	case TempRedirectNoError:
-		return http.StatusTemporaryRedirect
 	default:
 		return e.Code()
 	}
@@ -320,7 +317,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		TempRedirectNoError, nil, nil},
+		ValidationError, nil, nil},
 
 	{"RecordReading-WsDevice", "POST", RecordReadingPattern, WsDeviceString,
 		"", BodyTemperature1p1, false, nil, nil, nil, nil, nil, nil,
@@ -443,7 +440,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", "", true, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		TempRedirectNoError, nil, nil}, // Does not match the pattern. Triggers a 307 - redirect
+		ValidationError, nil, nil}, // Does not match the pattern. Triggers a 307 - redirect
 
 	{"FindCurrentReading-Bad", "GET", FindCurrentReadingPattern, BadDeviceString,
 		"", "", true, nil, nil, nil, nil, nil, nil,
@@ -574,7 +571,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", "", false, nil, nil, nil, nil, nil, nil,
 		callCounts(0, 0, 0, 0, 0, 0),
 		nil,
-		TempRedirectNoError, nil, nil}, // Does not match the pattern. Triggers a 307 - redirect
+		ValidationError, nil, nil}, // Does not match the pattern. Triggers a 307 - redirect
 
 	{"GetDeviceHealth-Offline", "GET", GetDeviceHealthPattern, NiceDeviceString,
 		"", "", true, testutil.SimpleReadingRangeTester.OfflineTimestamp(testutil.NormalSettingsValues), nil, nil, nil, nil, nil,
@@ -675,7 +672,7 @@ var muxServeHttpCases = []MuxServeHttpCase{
 		"", "", false, nil, nil, nil, nil, nil, nil,
 		callsToUnrouted(0),
 		nil,
-		TempRedirectNoError, nil, nil},
+		ValidationError, nil, nil},
 
 	{"Unrouted-GET /readings/device/", "GET", "/readings/device/{deviceName}", NiceDeviceString,
 		"", "", false, nil, nil, nil, nil, nil, nil,
@@ -749,9 +746,6 @@ func TestMuxServeHttp(t *testing.T) {
 					c.checker(t, decoder, &c)
 				} else if c.wantErrorCode.HttpCode() > 399 {
 					checkErrorCode(t, decoder, &c)
-				} else if c.wantErrorCode == TempRedirectNoError {
-					// no check for redirect
-					return
 				} else {
 					// Success with no checker. Bad test case.
 					t.Error("Success with no check")

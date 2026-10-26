@@ -4,7 +4,7 @@ import (
 	"net/http"
 )
 
-func NewMux(handler DeviceHealthHttpHandler) *http.ServeMux {
+func newMuxHandler(handler DeviceHealthHttpHandler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /devices/{deviceName}/readings", handler.RecordReading)
 	mux.HandleFunc("GET /devices/{deviceName}/reading", handler.FindCurrentReading)
