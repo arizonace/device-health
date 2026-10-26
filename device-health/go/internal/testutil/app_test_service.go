@@ -153,7 +153,7 @@ func (s *AppTestService) Ping(ctx context.Context) error {
 	return s.Store.Ping(ctx)
 }
 
-func (s *AppTestService) GetServiceHealth(ctx context.Context) domain.ServiceHealth {
+func (s *AppTestService) GetServiceHealth(ctx context.Context, callsInclusive uint64) domain.ServiceHealth {
 	s.GetServiceHealthCalls++
 	status := domain.Down
 	databaseStatus := domain.Down
@@ -172,7 +172,7 @@ func (s *AppTestService) GetServiceHealth(ctx context.Context) domain.ServiceHea
 
 	now, _ := domain.NewTimestamp(s.ServiceClock())
 	upSeconds := now.Value().Sub(s.StartTimeUTC).Seconds()
-	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, s.ResponsesAnswered())
+	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, callsInclusive)
 }
 
 func (s *AppTestService) Unrouted(ctx context.Context) {

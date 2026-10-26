@@ -345,7 +345,9 @@ func (s *ServiceHandler) GetServiceHealth(w http.ResponseWriter, r *http.Request
 		s.respondWithError(w, s.logAndCategorizeErrorCode(err), message)
 		return
 	}
-	health := s.service.GetServiceHealth(r.Context())
+
+	callCount := r.Context().Value(callCountKey{}).(uint64)
+	health := s.service.GetServiceHealth(r.Context(), callCount)
 	stationID := health.StationIdentifier().String()
 	var pStationID *string = nil
 	if health.StationIdentifier().String() != "" {

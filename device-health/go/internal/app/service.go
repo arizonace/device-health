@@ -11,11 +11,10 @@ import (
 
 // Service is the main business logic implementation of the app.
 type Service struct {
-	store             ReadingStore
-	settingsProvider  SettingsProvider
-	clock             util.Clock
-	startTimeUTC      time.Time
-	responsesAnswered uint64
+	store            ReadingStore
+	settingsProvider SettingsProvider
+	clock            util.Clock
+	startTimeUTC     time.Time
 }
 
 // NewService creates a new service object depending on a ReadingStore, as SettingsProvider and a Clock.
@@ -27,7 +26,7 @@ func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, cl
 	if clock == nil {
 		clock = util.NowUTC
 	}
-	return &Service{store: readingStore, settingsProvider: settingsProvider, clock: clock, startTimeUTC: clock(), responsesAnswered: 0}, nil
+	return &Service{store: readingStore, settingsProvider: settingsProvider, clock: clock, startTimeUTC: clock()}, nil
 }
 
 // RecordReading stores a reading submission in the store.
@@ -37,7 +36,6 @@ func NewService(readingStore ReadingStore, settingsProvider SettingsProvider, cl
 // Returns ErrReadingTimestampConflict if the submission has the same device name and timestamp as an existing reading.
 // Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) RecordReading(ctx context.Context, submission domain.ReadingSubmission) (domain.Reading, error) {
-	s.responsesAnswered++
 	if (submission == domain.ReadingSubmission{}) {
 		return domain.Reading{}, ErrInvalidArgument
 	}
@@ -64,7 +62,6 @@ func (s *Service) RecordReading(ctx context.Context, submission domain.ReadingSu
 // Returns ErrReadingNotFound if no reading was found for the device.
 // Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) FindCurrentReading(ctx context.Context, device domain.DeviceName) (*domain.Reading, error) {
-	s.responsesAnswered++
 	if (device == domain.DeviceName{}) {
 		return nil, ErrInvalidArgument
 	}
@@ -91,7 +88,6 @@ func (s *Service) FindCurrentReading(ctx context.Context, device domain.DeviceNa
 // Returns ErrDatabaseUnavailable if the app is not connected to the database
 // Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) GetReadingRange(ctx context.Context, device domain.DeviceName, timeRange domain.TimeRange) ([]domain.Reading, error) {
-	s.responsesAnswered++
 	if (device == domain.DeviceName{}) {
 		return nil, ErrInvalidArgument
 	}
@@ -124,7 +120,6 @@ func (s *Service) GetReadingRange(ctx context.Context, device domain.DeviceName,
 // Returns ErrDatabaseUnavailable if the app is not connected to the database
 // Returns ErrUnclassifiedDatabaseError for other database errors.
 func (s *Service) GetDeviceHealth(ctx context.Context, device domain.DeviceName) (domain.DeviceHealth, error) {
-	s.responsesAnswered++
 	if (device == domain.DeviceName{}) {
 		return domain.DeviceHealth{}, ErrInvalidArgument
 	}
@@ -150,7 +145,6 @@ func (s *Service) GetDeviceHealth(ctx context.Context, device domain.DeviceName)
 }
 
 func (s *Service) Ping(ctx context.Context) error {
-	s.responsesAnswered++
 	err := s.store.Ping(ctx)
 	if err != nil {
 		return ErrDatabaseUnavailable
@@ -159,8 +153,7 @@ func (s *Service) Ping(ctx context.Context) error {
 }
 
 // GetServiceHealth gets the responsiveness status and current attributes of the Service as a domain.ServiceHealth object.
-func (s *Service) GetServiceHealth(ctx context.Context) domain.ServiceHealth {
-	s.responsesAnswered++
+func (s *Service) GetServiceHealth(ctx context.Context, callsInclusive uint64) domain.ServiceHealth {
 	status := domain.Down
 	databaseStatus := domain.Down
 
@@ -178,5 +171,5 @@ func (s *Service) GetServiceHealth(ctx context.Context) domain.ServiceHealth {
 
 	now, _ := domain.NewTimestamp(s.clock())
 	upSeconds := now.Value().Sub(s.startTimeUTC).Seconds()
-	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, s.responsesAnswered)
+	return domain.NewServiceHealth(status, stationIdentifier, now, int(upSeconds), databaseStatus, callsInclusive)
 }
