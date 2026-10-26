@@ -13,8 +13,10 @@ import (
 
 type correlationIDKey struct{}
 
-func withCorrelationID(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, correlationIDKey{}, id)
+type callCountKey struct{}
+
+func withCorrelationIDAndCallCount(ctx context.Context, id string, callCount uint64) context.Context {
+	return context.WithValue(context.WithValue(ctx, correlationIDKey{}, id), callCountKey{}, callCount)
 }
 
 type MuxWrapper struct {
@@ -39,7 +41,7 @@ func (m *MuxWrapper) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	counter := m.counter.Add(1)
 	correlationID := m.wrapperID + "-" + strconv.Itoa(int(counter)+1000000)
-	r.WithContext(withCorrelationID(r.Context(), correlationID))
+	r = r.WithContext(withCorrelationIDAndCallCount(r.Context(), correlationID, counter))
 
 	// Check for redirects
 	handler, _ := m.mux.Handler(r)

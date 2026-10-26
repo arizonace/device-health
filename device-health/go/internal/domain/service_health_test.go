@@ -11,7 +11,7 @@ func TestNewServiceHealth(t *testing.T) {
 	now, _ := NewTimestamp(time.Now().UTC())
 	uptimeSeconds := 1
 	databaseStatus := Up
-	responsesAnswered := 1
+	var responsesAnswered uint64 = 1
 
 	health := NewServiceHealth(serviceStatus, stationID, now, uptimeSeconds, databaseStatus, responsesAnswered)
 	if health.status != serviceStatus {

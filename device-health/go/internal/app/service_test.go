@@ -485,7 +485,7 @@ func TestService_ServiceHealth(t *testing.T) {
 				settingsProvider.WithNormalSettings()
 			}
 
-			health := service.GetServiceHealth(context.Background())
+			health := service.GetServiceHealth(context.Background(), 1)
 			if health.Status() != c.wantStatus {
 				t.Errorf("Unexpected health status %v instead of %v", health.Status(), c.wantStatus)
 			}
@@ -495,7 +495,7 @@ func TestService_ServiceHealth(t *testing.T) {
 			if health.UptimeSeconds() != 60 {
 				t.Errorf("Unexpected uptime %v instead of 60", health.UptimeSeconds())
 			}
-			if health.ResponsesAnswered() != i+1 {
+			if health.ResponsesAnswered() != 1 {
 				t.Errorf("Unexpected responses %v instead of %v", health.ResponsesAnswered(), i+1)
 			}
 			if c.settingsError == nil {
@@ -508,82 +508,6 @@ func TestService_ServiceHealth(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestService_ServiceHealth_AllCallsIncreaseResponseCount(t *testing.T) {
-	settingsProvider := testutil.NewAppTestSettingsProvider().WithNormalSettings()
-	store := testutil.NewAppTestStore()
-	clock := testutil.NewSettableClock()
-	service, err := NewService(store, settingsProvider, clock.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	clock.Advance(time.Minute)
-
-	device, _ := domain.NewDeviceName("red-device")
-	temperature, _ := domain.NewTemperature(42.5)
-	submission, _ := domain.NewReadingSubmission(device, temperature)
-
-	_, err = service.FindCurrentReading(context.Background(), device)
-	if !errors.Is(err, ErrReadingNotFound) {
-		t.Errorf("Unexpected error [%v] when expecting ErrReadingNotFound.", err)
-	}
-	health := service.GetServiceHealth(context.Background())
-	if health.ResponsesAnswered() != 2 {
-		t.Errorf("Unexpected responses %v instead of 2", health.ResponsesAnswered())
-	}
-
-	insertedReading, err := service.RecordReading(context.Background(), submission)
-	if err != nil {
-		t.Fatalf("Unexpected error [%v] inserting test reading.", err)
-	}
-	health = service.GetServiceHealth(context.Background())
-	if health.ResponsesAnswered() != 4 {
-		t.Errorf("Unexpected responses %v instead of 4", health.ResponsesAnswered())
-	}
-
-	reading, err := service.FindCurrentReading(context.Background(), device)
-	if err != nil {
-		t.Fatalf("Unexpected error [%v] getting current reading.", err)
-	}
-	health = service.GetServiceHealth(context.Background())
-	if health.ResponsesAnswered() != 6 {
-		t.Errorf("Unexpected responses %v instead of 6", health.ResponsesAnswered())
-	}
-	if insertedReading != *reading {
-		t.Errorf("Got unexpected reading [%v] instead of [%v].", reading, insertedReading)
-	}
-
-	timeRange, _ := domain.NewTimeRangeFromTimes(clock.Now().Add(-1*time.Minute), clock.Now().Add(time.Minute))
-	readings, err := service.GetReadingRange(context.Background(), device, timeRange)
-	if err != nil {
-		t.Fatalf("Unexpected error [%v] getting reading range.", err)
-	}
-	if len(readings) != 1 {
-		t.Errorf("Unexpected number of readings %v instead of 1", len(readings))
-	}
-	health = service.GetServiceHealth(context.Background())
-	if health.ResponsesAnswered() != 8 {
-		t.Errorf("Unexpected responses %v instead of 8", health.ResponsesAnswered())
-	}
-
-	_, err = service.GetDeviceHealth(context.Background(), device)
-	if err != nil {
-		t.Fatalf("Unexpected error [%v] getting device health.", err)
-	}
-	health = service.GetServiceHealth(context.Background())
-	if health.ResponsesAnswered() != 10 {
-		t.Errorf("Unexpected responses %v instead of 10", health.ResponsesAnswered())
-	}
-
-	err = service.Ping(context.Background())
-	if err != nil {
-		t.Fatalf("Unexpected error [%v] calling Ping.", err)
-	}
-	health = service.GetServiceHealth(context.Background())
-	if health.ResponsesAnswered() != 12 {
-		t.Errorf("Unexpected responses %v instead of 12", health.ResponsesAnswered())
 	}
 }
 
