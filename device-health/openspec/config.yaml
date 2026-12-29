@@ -1,10 +1,20 @@
 schema: spec-driven
 
 context: |
-  Language: English
+  Language: English.
   All artifacts must be written in English.
   Keep OpenSpec structural headings and SHALL/MUST keywords in English.
-
+  This OpenSpec project defines the technology-neutral Device Health assignment.
+  Its main specifications are shared by the Java, C#, Go, and Python implementations.
+  Treat observable API behavior, validation, health rules, configuration behavior,
+  safe errors, and testable scenarios as the source of truth.
+  Do not put framework choices, package/class names, ORM details, migration-tool
+  details, database table ownership, or implementation commands in shared specs.
+  Record those decisions in the relevant language implementation's documentation.
+  The existing language documentation is reference material; reconcile intentional
+  differences explicitly rather than silently copying one implementation's shape.
+  Do not implement application code while defining the shared assignment baseline.
+  
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
 # Example:
